@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import { addDays, parseLocalDate, toLocalISO, todayISO } from './queries'
-import { exerciseStats, formatSet, weekStart, type SessionWithLogs } from './progress'
+import { exerciseHistory, formatSet, setBeats, topSet, weekStart, type SessionWithLogs } from './progress'
 import { createNotification } from './notifications'
 
 export type WeekPB = { name: string; set: string }
@@ -58,11 +58,25 @@ export function summarizeWeek(sessions: SessionWithLogs[], start: string): WeekS
       volume += (Number(log.weight) || 0) * (log.reps ?? 0)
     }
   }
-  const prs: WeekPB[] = []
-  for (const stat of exerciseStats(sessions)) {
-    const inRange = stat.records.filter((r) => r.date >= start && r.date <= end)
-    if (inRange.length) prs.push({ name: stat.name, set: formatSet(inRange[inRange.length - 1]) })
+  // Records belong to the week the workout was scheduled in, even if it was finished late.
+  const prMap = new Map<string, WeekPB>()
+  const byCompletion = [...done].sort((a, b) => (a.completed_at || a.scheduled_date).localeCompare(b.completed_at || b.scheduled_date))
+  for (const s of byCompletion) {
+    const history = exerciseHistory(sessions, s.id, s.completed_at || s.scheduled_date)
+    const byExercise = new Map<string, { name: string; logs: typeof s.session_logs }>()
+    for (const log of s.session_logs || []) {
+      const name = log.exercise_name.trim()
+      const key = name.toLowerCase()
+      if (!byExercise.has(key)) byExercise.set(key, { name, logs: [] })
+      byExercise.get(key)!.logs.push(log)
+    }
+    for (const [key, { name, logs }] of byExercise) {
+      const top = topSet(logs.filter((l) => l.completed))
+      const prevBest = history.get(key)?.best
+      if (top && prevBest && setBeats(top, prevBest)) prMap.set(key, { name, set: formatSet(top) })
+    }
   }
+  const prs = [...prMap.values()]
   return {
     weekStart: start,
     weekEnd: end,
