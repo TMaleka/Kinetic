@@ -38,6 +38,7 @@ export function ClientDetail() {
   const { profile } = useAuth()
   const [client, setClient] = useState<any>(null)
   const [link, setLink] = useState<any>(null)
+  const [showAllRecent, setShowAllRecent] = useState(false)
   const [sessions, setSessions] = useState<any[]>([])
   const [measurements, setMeasurements] = useState<any[]>([])
   const [photos, setPhotos] = useState<any[]>([])
@@ -225,8 +226,10 @@ export function ClientDetail() {
   const missedRecent = sessions.filter(
     (s) => effectiveStatus(s) === 'missed' && s.scheduled_date >= toLocalISO(addDays(new Date(), -7)),
   ).length
-  const awaitingFeedback = sessions
-    .slice(0, 5)
+  const pastSessions = sessions.filter((s) => s.scheduled_date <= todayISO())
+  const recentSessions = pastSessions.slice(0, showAllRecent ? 30 : 5)
+  const awaitingFeedback = pastSessions
+    .slice(0, 30)
     .filter((s) => s.status === 'completed' && s.trainer_id === profile?.id && !s.trainer_feedback).length
   const nudgeReason: NudgeReason = missedRecent > 0 ? 'missed_workout' : 'general'
 
@@ -436,7 +439,7 @@ export function ClientDetail() {
         </section>
       )}
 
-      {sessions.length > 0 && (
+      {pastSessions.length > 0 && (
         <section className="card p-6">
           <div className="flex items-center justify-between">
             <div>
@@ -449,7 +452,7 @@ export function ClientDetail() {
             </div>
           </div>
           <div className="mt-6 space-y-3">
-            {sessions.slice(0, 5).map((session) => ({ ...session, status: effectiveStatus(session) })).map((s) => (
+            {recentSessions.map((session) => ({ ...session, status: effectiveStatus(session) })).map((s) => (
               <div key={s.id} className="rounded-xl border border-[#e3eff6] p-4">
               <div className="flex items-center gap-4">
                 <div className={`grid size-10 place-items-center rounded-xl ${
@@ -476,6 +479,11 @@ export function ClientDetail() {
               {s.status === 'completed' && s.trainer_id === profile?.id && <WorkoutFeedback session={s} onSaved={loadData} />}
               </div>
             ))}
+            {pastSessions.length > 5 && (
+              <button onClick={() => setShowAllRecent((v) => !v)} className="w-full py-2 text-xs font-semibold text-[#1787c4] hover:underline">
+                {showAllRecent ? 'Show fewer' : 'Show more workouts'}
+              </button>
+            )}
           </div>
         </section>
       )}
