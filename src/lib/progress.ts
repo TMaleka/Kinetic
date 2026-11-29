@@ -38,15 +38,22 @@ const SESSION_FIELDS = 'id, client_id, title, scheduled_date, status, completed_
 
 export async function fetchSessionsWithLogs(clientIds: string[], sinceISO?: string): Promise<SessionWithLogs[]> {
   if (clientIds.length === 0) return []
-  let query = supabase
-    .from('workout_sessions')
-    .select(SESSION_FIELDS)
-    .in('client_id', clientIds)
-    .order('scheduled_date', { ascending: true })
-  if (sinceISO) query = query.gte('scheduled_date', sinceISO)
-  const { data, error } = await query
-  if (error) throw error
-  return (data || []) as SessionWithLogs[]
+  const PAGE = 1000
+  const rows: SessionWithLogs[] = []
+  for (let from = 0; ; from += PAGE) {
+    let query = supabase
+      .from('workout_sessions')
+      .select(SESSION_FIELDS)
+      .in('client_id', clientIds)
+      .order('scheduled_date', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (sinceISO) query = query.gte('scheduled_date', sinceISO)
+    const { data, error } = await query
+    if (error) throw error
+    rows.push(...((data || []) as SessionWithLogs[]))
+    if (!data || data.length < PAGE) return rows
+  }
 }
 
 export function formatSet(set: { weight: number | null; reps: number | null }): string {

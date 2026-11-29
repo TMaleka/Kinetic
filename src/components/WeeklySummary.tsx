@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { ArrowDownRight, ArrowUpRight, CalendarCheck, Check, Trophy } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { Spinner } from './ui'
-import { addDays, toLocalISO } from '../lib/queries'
 import { fetchSessionsWithLogs, formatKg, type SessionWithLogs } from '../lib/progress'
 import {
   ensureWeeklySummaryNotification,
@@ -165,7 +164,7 @@ export function TrainerWeeklyOverview({ trainerId }: { trainerId: string }) {
         const list = (links || []).map((l: any) => ({ id: l.client_id as string, name: (l.client?.full_name as string) || 'Client' }))
         const ids = list.map((c) => c.id)
         const [rows, ci] = await Promise.all([
-          fetchSessionsWithLogs(ids, toLocalISO(addDays(new Date(), -182))),
+          fetchSessionsWithLogs(ids),
           ids.length
             ? supabase.from('weekly_checkins').select('client_id, week_start').in('client_id', ids).gte('week_start', lastWeekStart())
             : Promise.resolve({ data: [], error: null }),
