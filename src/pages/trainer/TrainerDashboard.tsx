@@ -439,7 +439,7 @@ export function TrainerDashboard() {
                 <p className="mt-1 text-xs text-[#64748b]">sessions completed</p>
               </div>
             </div>
-            <div className="h-px flex-1 bg-[#dceaf2] md:h-20 md:w-px" />
+            <div className="h-px w-full shrink-0 bg-[#dceaf2] md:h-20 md:w-px" />
             <div className="flex flex-1 flex-col gap-4">
               <div className="flex items-center gap-3">
                 <div className="grid size-10 place-items-center rounded-xl bg-[#d6f0e3] text-[#075a38]">
