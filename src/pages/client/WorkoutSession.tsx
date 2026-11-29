@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/ui'
 import { addActivityEvent } from '../../lib/queries'
 import { createNotification } from '../../lib/notifications'
+import { exerciseHistory, fetchSessionsWithLogs, formatSet, setBeats, topSet } from '../../lib/progress'
 
 type LogEntry = {
   id?: string
@@ -30,6 +31,7 @@ export function WorkoutSession() {
   const [feeling, setFeeling] = useState<number>(0)
   const [error, setError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
+  const [history, setHistory] = useState<ReturnType<typeof exerciseHistory>>(new Map())
   const [useMockData] = useState(false) // Set to false for production
 
   useEffect(() => {
@@ -116,6 +118,11 @@ export function WorkoutSession() {
 
       setSession(sessionData)
       setFeeling(sessionData?.feeling || 0)
+      if (sessionData?.client_id) {
+        fetchSessionsWithLogs([sessionData.client_id])
+          .then((all) => setHistory(exerciseHistory(all, sessionId)))
+          .catch((err) => console.error('Failed to load exercise history', err))
+      }
 
       // Load plan exercises if linked
       if (sessionData?.plan_day_id) {
@@ -176,6 +183,18 @@ export function WorkoutSession() {
 
   const currentExercise = exerciseGroups[currentExerciseIndex]
   const currentLogs = currentExercise?.logs || []
+
+  const personalBests = exerciseGroups.flatMap((g) => {
+    const prev = history.get(g.name.trim().toLowerCase())
+    const top = topSet(g.logs.filter((l) => l.completed))
+    return prev && top && setBeats(top, prev.best) ? [{ name: g.name, set: top }] : []
+  })
+  const currentHistory = currentExercise ? history.get(currentExercise.name.trim().toLowerCase()) : undefined
+  const currentTop = topSet(currentLogs.filter((l) => l.completed))
+  const currentIsPB = !!(currentHistory && currentTop && setBeats(currentTop, currentHistory.best))
+  const pbRowIndex = currentIsPB
+    ? currentLogs.findIndex((l) => l.completed && (Number(l.weight) || 0) === currentTop!.weight && (l.reps ?? 0) === currentTop!.reps)
+    : -1
 
   const updateLog = (setIndex: number, field: keyof LogEntry, value: any) => {
     const logIndex = logs.findIndex(l => 
@@ -280,7 +299,11 @@ export function WorkoutSession() {
           session.trainer_id,
           'workout_completed',
           'Workout completed',
-          `${profile.full_name} completed "${session.title}".`,
+          `${profile.full_name} completed "${session.title}".${
+            personalBests.length
+              ? ` New personal best${personalBests.length === 1 ? '' : 's'}: ${personalBests.map((pb) => `${pb.name} ${formatSet(pb.set)}`).join(', ')}.`
+              : ''
+          }`,
           { session_id: sessionId },
         )
       }
@@ -361,6 +384,21 @@ export function WorkoutSession() {
           <p className="text-sm text-[#64748b] mb-6">
             {logs.filter(l => l.completed).length} sets completed
           </p>
+          {personalBests.length > 0 && (
+            <div className="mx-auto mb-6 max-w-sm rounded-2xl border border-[#f9c6cc] bg-[#fff5f6] p-4 text-left">
+              <p className="text-xs font-semibold uppercase tracking-[.12em] text-[#f3263a]">
+                {personalBests.length} new personal best{personalBests.length === 1 ? '' : 's'}
+              </p>
+              <ul className="mt-2 space-y-1">
+                {personalBests.map((pb) => (
+                  <li key={pb.name} className="flex justify-between gap-3 text-sm text-[#0f2a3a]">
+                    <span className="font-semibold">{pb.name}</span>
+                    <span>{formatSet(pb.set)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <Link to="/app/workouts" className="btn-primary">
             Done
           </Link>
@@ -418,6 +456,25 @@ export function WorkoutSession() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-3 text-sm">
+        {currentHistory ? (
+          <>
+            <div className="rounded-xl bg-[#eef7fc] px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#1787c4]">Last time</p>
+              <p className="mt-1 font-semibold text-[#0f2a3a]">
+                {currentHistory.last.map((l) => formatSet(l)).join(' · ')}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#f7fbfd] border border-[#dceaf2] px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#64748b]">Your best</p>
+              <p className="mt-1 font-semibold text-[#0f2a3a]">{formatSet(currentHistory.best)}</p>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-[#64748b]">First time logging this exercise. Today sets your starting point.</p>
+        )}
+      </div>
+
       <section className="card p-6">
         <div className="flex items-center justify-between border-b border-[#dceaf2] pb-3">
           <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] w-12">Set</span>
@@ -434,14 +491,19 @@ export function WorkoutSession() {
             }`}
           >
             <span className="w-12 text-lg font-semibold text-[#0f2a3a]">{log.set_number}</span>
-            <div className="flex-1">
+            <div className="flex-1 flex items-center gap-2">
               <input
                 type="number"
                 value={log.reps ?? ''}
                 onChange={(e) => updateLog(idx, 'reps', e.target.value ? parseInt(e.target.value) : null)}
-                className="w-full bg-transparent text-lg font-semibold text-[#0f2a3a] outline-none"
+                className="w-full min-w-0 bg-transparent text-lg font-semibold text-[#0f2a3a] outline-none"
                 placeholder="-"
               />
+              {idx === pbRowIndex && (
+                <span className="shrink-0 rounded-full bg-[#f3263a] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                  New PB
+                </span>
+              )}
             </div>
             <div className="w-20">
               <input
