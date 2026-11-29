@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { CircleHelp, Bell, ChevronRight, LogOut, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { useAuth } from '../context/AuthContext';
@@ -58,6 +59,7 @@ function Avatar({ initials, className = '' }: { initials: string; className?: st
 
 export default function Topbar({ role, setScreen }: TopbarProps) {
   const { profile, signOut } = useAuth()
+  const navigate = useNavigate()
   const [showHelp, setShowHelp] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const [notifications, setNotifications] = useState<Notification[]>([])
@@ -112,6 +114,15 @@ export default function Topbar({ role, setScreen }: TopbarProps) {
   const handleSignOut = async () => {
     await signOut()
     window.location.href = '/auth'
+  }
+
+  const openNotification = (n: Notification) => {
+    if (!n.read) handleMarkRead(n.id)
+    const sessionId = n.metadata?.session_id
+    if (role === 'client' && typeof sessionId === 'string' && ['workout_feedback', 'workout_reminder', 'workout_missed'].includes(n.type)) {
+      setShowNotifications(false)
+      navigate(`/app/workouts/${sessionId}`)
+    }
   }
 
   const initials = profile ? getInitials(profile.full_name) : '?'
@@ -173,7 +184,7 @@ export default function Topbar({ role, setScreen }: TopbarProps) {
                     notifications.map((n) => (
                       <button
                         key={n.id}
-                        onClick={() => !n.read && handleMarkRead(n.id)}
+                        onClick={() => openNotification(n)}
                         className={`flex w-full items-start gap-3 border-b border-[#f1f5f9] p-4 text-left last:border-0 hover:bg-[#eef7fc] ${
                           n.read ? '' : 'bg-[#eaf6fd]'
                         }`}
