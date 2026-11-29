@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Sparkles } from 'lucide-react'
+import { BrandMark } from '../../components/BrandMark'
 import { PRIVACY_CONTACT_EMAIL, PRIVACY_VERSION } from '../../lib/privacy'
 
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
@@ -78,9 +78,7 @@ export function PrivacyPage() {
     <div className="min-h-screen bg-[#f7fbfd] px-4 py-10">
       <div className="mx-auto max-w-2xl">
         <Link to="/auth" className="mb-8 inline-flex items-center gap-2.5">
-          <span className="grid size-8 place-items-center rounded-[11px] bg-[#075a38] text-[#68d6e8]">
-            <Sparkles className="size-4" />
-          </span>
+          <BrandMark />
           <span className="font-display text-[19px] font-semibold tracking-tight text-[#0f2a3a]">
             kinetic<span className="text-[#f3263a]">.</span>
           </span>

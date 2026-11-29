@@ -197,7 +197,7 @@ export function ClientDashboard() {
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">
             {getGreeting()}, {firstName}.
           </h1>
-          <p className="mt-2 text-sm text-[#64748b]">Let's crush your goals today.</p>
+          <p className="mt-2 text-sm text-[#64748b]">Every workout moves you forward.</p>
         </div>
       </div>
 

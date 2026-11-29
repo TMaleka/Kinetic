@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, CheckCircle2, XCircle, PlayCircle, Calendar, BellRing } from 'lucide-react'
+import { ChevronRight, CheckCircle2, XCircle, PlayCircle, Calendar, BellRing, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Spinner, Hint } from '../../components/ui'
@@ -174,7 +174,7 @@ export function ClientWorkouts() {
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[.14em] text-[#1787c4]">Your fitness</p>
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">Workouts</h1>
-          <p className="mt-2 text-sm text-[#64748b]">Track your training progress.</p>
+          <p className="mt-2 text-sm text-[#64748b]">Your plan, your schedule and every workout you've finished.</p>
         </div>
         {upcoming.length > 0 && (
           <button onClick={() => setShowCalendar(true)} className="flex w-fit items-center gap-2 rounded-xl border border-[#d9e9f2] bg-white px-4 py-3 text-xs font-semibold text-[#334155] hover:bg-[#eef7fc]">
@@ -304,9 +304,15 @@ export function ClientWorkouts() {
                 <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#d6f0e3] text-[#075a38]">
                   <CheckCircle2 className="size-4" />
                 </div>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-[#1e293b]">{s.title}</p>
                   <p className="text-xs text-[#64748b]">{formatDate(s.scheduled_date)}</p>
+                  {s.trainer_feedback && (
+                    <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[#1787c4]">
+                      <MessageCircle className="size-3.5 shrink-0" />
+                      <span className="truncate">Trainer: {s.trainer_feedback}</span>
+                    </p>
+                  )}
                 </div>
                 {s.feeling && (
                   <span className="text-[#1787c4]">{'★'.repeat(s.feeling)}</span>

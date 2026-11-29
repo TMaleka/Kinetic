@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CircleHelp, Bell, ChevronRight, LogOut, X } from 'lucide-react';
-import { Sparkles } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { formatRelative, getInitials } from '../lib/queries';
 import {
@@ -40,9 +40,7 @@ const HELP: Record<Role, { title: string; body: string }[]> = {
 function Logo() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="grid size-8 place-items-center rounded-[11px] bg-[#075a38] text-[#68d6e8]">
-        <Sparkles className="size-4" />
-      </div>
+      <BrandMark />
       <span className="font-display text-[19px] font-semibold tracking-tight text-[#0f2a3a]">
         kinetic<span className="text-[#f3263a]">.</span>
       </span>

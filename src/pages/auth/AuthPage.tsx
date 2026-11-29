@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Dumbbell, Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
+import { BrandMark } from '../../components/BrandMark'
 import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/ui'
 import { ConsentCheckbox } from '../../components/ConsentGate'
@@ -83,11 +84,20 @@ export function AuthPage() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-[#f7fbfd]">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center size-16 rounded-2xl bg-[#28a9e8] text-white mb-4">
-            <Dumbbell size={32} />
+          <BrandMark size={64} className="mx-auto mb-4" />
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#0f2a3a]">
+            kinetic<span className="text-[#f3263a]">.</span>
+          </h1>
+          <p className="mt-2 font-display text-lg font-semibold text-[#1787c4]">Every workout moves you forward.</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-[#64748b]">
+            Connected training that helps personal trainers deliver structured coaching and helps clients see measurable progress.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-semibold">
+            <span className="rounded-full bg-[#e0f3fc] px-3 py-1 text-[#1787c4]">Better coaching</span>
+            <span className="rounded-full bg-[#d6f0e3] px-3 py-1 text-[#075a38]">Greater consistency</span>
+            <span className="rounded-full bg-[#fde3e6] px-3 py-1 text-[#f3263a]">Visible progress</span>
           </div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#0f2a3a]">KineTic</h1>
-          <p className="text-sm text-[#64748b] mt-2">
+          <p className="mt-6 text-sm font-semibold text-[#0f2a3a]">
             {mode === 'signup' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Welcome back'}
           </p>
         </div>
@@ -146,7 +156,7 @@ export function AuthPage() {
                       }`}
                     >
                       <p className="font-semibold text-[#0f2a3a]">Trainer</p>
-                      <p className="text-xs text-[#64748b] mt-0.5">Coach clients</p>
+                      <p className="text-xs text-[#64748b] mt-0.5">Deliver structured coaching</p>
                     </button>
                     <button
                       type="button"
@@ -158,7 +168,7 @@ export function AuthPage() {
                       }`}
                     >
                       <p className="font-semibold text-[#0f2a3a]">Client</p>
-                      <p className="text-xs text-[#64748b] mt-0.5">Get coached</p>
+                      <p className="text-xs text-[#64748b] mt-0.5">Train and see your progress</p>
                     </button>
                   </div>
                 </div>
