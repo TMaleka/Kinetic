@@ -11,6 +11,7 @@ import { ClientIntakeSummary } from '../../components/ClientIntakeSummary'
 import { GoalTracker } from '../../components/GoalTracker'
 import { intakeFromGoalRow } from '../../lib/intake'
 import { TrainerCheckins } from '../../components/TrainerCheckins'
+import { ProgressJourney } from '../../components/ProgressJourney'
 import { nudgeMessage, whatsappLink, type NudgeReason } from '../../lib/reminders'
 
 function StatCard({ label, value, detail, icon: Icon, accent = 'lime' }: { label: string; value: string; detail: string; icon: any; accent?: 'lime' | 'lavender' | 'peach' }) {
@@ -350,6 +351,8 @@ export function ClientDetail() {
           </div>
         </section>
       </div>
+
+      {clientId && <ProgressJourney clientId={clientId} viewer="trainer" />}
 
       {clientId && <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} />}
 

@@ -9,6 +9,7 @@ import { TrainerGoalReview } from '../onboarding/TrainerGoalReview'
 import { intakeFromGoalRow } from '../../lib/intake'
 import { checkinFlags, fetchCheckins, weekStartISO } from '../../lib/checkins'
 import { nudgeMessage, whatsappLink } from '../../lib/reminders'
+import { CoachingInsights } from '../../components/CoachingInsights'
 
 type AttentionItem = {
   clientId: string
@@ -414,6 +415,8 @@ export function TrainerDashboard() {
           </ol>
         </Hint>
       )}
+
+      {profile && <CoachingInsights trainerId={profile.id} />}
 
       <div className="grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
         <section className="card p-6">

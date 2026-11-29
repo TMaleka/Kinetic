@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ProgressJourney } from '../../components/ProgressJourney'
 import { GoalTracker } from '../../components/GoalTracker'
 import { Plus, Camera, X, ChevronRight, Target, TrendingUp } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
@@ -237,6 +238,8 @@ export function ClientProgress() {
           <Plus className="size-4" />Log measurement
         </button>
       </div>
+
+      {profile && <ProgressJourney clientId={profile.id} viewer="client" key={measurements.length} />}
 
       {profile && <GoalTracker clientId={profile.id} refreshKey={measurements.length} />}
 
