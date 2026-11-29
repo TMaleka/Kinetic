@@ -8,6 +8,7 @@ import { todayISO, toLocalISO, addDays, adherencePercent, computeStreak, formatD
 import { WeeklyActivityChart } from '../../components/WeeklyActivityChart'
 import { fetchCheckins, weekStartISO, type WeeklyCheckin } from '../../lib/checkins'
 import { ensureClientReminders } from '../../lib/reminders'
+import { ClientWeeklySummary } from '../../components/WeeklySummary'
 
 function StatCard({ label, value, detail, icon: Icon, accent = 'lime' }: { label: string; value: string; detail: string; icon: any; accent?: 'lime' | 'lavender' | 'peach' }) {
   const bg = accent === 'lime' ? 'bg-[#d6f0e3]' : accent === 'lavender' ? 'bg-[#d4f4f9]' : 'bg-[#dff2fc]'
@@ -242,6 +243,8 @@ export function ClientDashboard() {
           </div>
         </section>
       )}
+
+      {profile && <ClientWeeklySummary clientId={profile.id} />}
 
       {checkin !== undefined && hasTrainer && (
         <section className="card p-6">

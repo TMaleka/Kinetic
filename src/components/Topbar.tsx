@@ -122,6 +122,9 @@ export default function Topbar({ role, setScreen }: TopbarProps) {
     if (role === 'client' && typeof sessionId === 'string' && ['workout_feedback', 'workout_reminder', 'workout_missed'].includes(n.type)) {
       setShowNotifications(false)
       navigate(`/app/workouts/${sessionId}`)
+    } else if (n.type === 'weekly_summary') {
+      setShowNotifications(false)
+      navigate(role === 'client' ? '/app' : '/trainer')
     }
   }
 
