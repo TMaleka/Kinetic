@@ -395,7 +395,7 @@ export function TrainerDashboard() {
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">
             {getGreeting()}, {firstName}.
           </h1>
-          <p className="mt-2 text-sm text-[#64748b]">Here's what's happening with your clients today.</p>
+          <p className="mt-2 text-sm text-[#64748b]">Who's on track, who needs you and who's improving.</p>
         </div>
         <Link to="/trainer/plans/new" className="flex w-fit items-center gap-2 rounded-xl bg-[#f3263a] px-4 py-3 text-xs font-semibold text-white shadow-lg shadow-[#f3263a]/10">
           <Plus className="size-4" />Create plan

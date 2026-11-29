@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Check, Plus, Dumbbell, Trophy, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, Plus, Dumbbell, Trophy, ChevronLeft, ChevronRight, Flame, CalendarCheck, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/ui'
-import { addActivityEvent } from '../../lib/queries'
+import { addActivityEvent, addDays, computeStreak, formatRelative, toLocalISO } from '../../lib/queries'
 import { createNotification } from '../../lib/notifications'
-import { exerciseHistory, fetchSessionsWithLogs, formatSet, setBeats, topSet } from '../../lib/progress'
+import { exerciseHistory, fetchSessionsWithLogs, formatSet, setBeats, topSet, type SessionWithLogs } from '../../lib/progress'
 
 type LogEntry = {
   id?: string
@@ -32,6 +32,8 @@ export function WorkoutSession() {
   const [error, setError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
   const [history, setHistory] = useState<ReturnType<typeof exerciseHistory>>(new Map())
+  const [allSessions, setAllSessions] = useState<SessionWithLogs[]>([])
+  const [justFinished, setJustFinished] = useState(false)
   const [useMockData] = useState(false) // Set to false for production
 
   useEffect(() => {
@@ -120,7 +122,10 @@ export function WorkoutSession() {
       setFeeling(sessionData?.feeling || 0)
       if (sessionData?.client_id) {
         fetchSessionsWithLogs([sessionData.client_id])
-          .then((all) => setHistory(exerciseHistory(all, sessionId, sessionData.completed_at || new Date().toISOString())))
+          .then((all) => {
+            setAllSessions(all)
+            setHistory(exerciseHistory(all, sessionId, sessionData.completed_at || new Date().toISOString()))
+          })
           .catch((err) => console.error('Failed to load exercise history', err))
       }
 
@@ -308,6 +313,7 @@ export function WorkoutSession() {
         )
       }
       setCompleted(true)
+      setJustFinished(true)
       setShowCompletion(false)
     } catch (err: any) {
       console.error(err)
@@ -374,18 +380,46 @@ export function WorkoutSession() {
   }
 
   if (completed) {
+    const doneSets = logs.filter((l) => l.completed)
+    const volume = doneSets.reduce((sum, l) => sum + (Number(l.weight) || 0) * (l.reps ?? 0), 0)
+    const withThis = allSessions.map((s) => (s.id === sessionId ? { ...s, status: 'completed' } : s))
+    const monday = new Date()
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+    const weekStart = toLocalISO(monday)
+    const weekEnd = toLocalISO(addDays(monday, 6))
+    const thisWeek = withThis.filter((s) => s.scheduled_date >= weekStart && s.scheduled_date <= weekEnd)
+    const weekDone = thisWeek.filter((s) => s.status === 'completed').length
+    const streak = computeStreak(withThis)
+    const stats = [
+      { icon: Check, label: 'Sets done', value: String(doneSets.length) },
+      ...(volume > 0 ? [{ icon: Dumbbell, label: 'Total lifted', value: `${Math.round(volume).toLocaleString('en-ZA')} kg` }] : []),
+      ...(thisWeek.length > 0 ? [{ icon: CalendarCheck, label: 'This week', value: `${weekDone} of ${thisWeek.length}` }] : []),
+      ...(streak > 1 ? [{ icon: Flame, label: 'Day streak', value: String(streak) }] : []),
+    ]
     return (
-      <div className="flex flex-col items-center justify-center px-6 py-20">
-        <div className="text-center">
-          <div className="grid size-20 place-items-center rounded-full bg-[#d6f0e3] text-[#075a38] mx-auto mb-6">
+      <div className="relative flex flex-col items-center justify-center overflow-hidden px-6 py-16">
+        {justFinished && <Confetti />}
+        <div className="relative w-full max-w-sm text-center">
+          <div className={`grid size-20 place-items-center rounded-full bg-[#d6f0e3] text-[#075a38] mx-auto mb-6 ${justFinished ? 'motion-safe:animate-pop' : ''}`}>
             <Trophy size={40} />
           </div>
-          <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a] mb-2">Workout complete!</h1>
-          <p className="text-sm text-[#64748b] mb-6">
-            {logs.filter(l => l.completed).length} sets completed
+          <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a] mb-2">
+            {justFinished ? 'Workout complete!' : session?.title || 'Workout complete'}
+          </h1>
+          <p className="text-sm font-semibold text-[#1787c4] mb-6">
+            {justFinished ? 'Every workout moves you forward.' : 'Completed'}
           </p>
+          <div className="mb-6 grid grid-cols-2 gap-3">
+            {stats.map(({ icon: Icon, label, value }) => (
+              <div key={label} className="rounded-2xl bg-[#eef7fc] p-4 text-left">
+                <Icon className="size-4 text-[#1787c4]" />
+                <p className="mt-2 font-display text-2xl font-semibold text-[#0f2a3a]">{value}</p>
+                <p className="text-xs text-[#64748b]">{label}</p>
+              </div>
+            ))}
+          </div>
           {personalBests.length > 0 && (
-            <div className="mx-auto mb-6 max-w-sm rounded-2xl border border-[#f9c6cc] bg-[#fff5f6] p-4 text-left">
+            <div className="mb-6 rounded-2xl border border-[#f9c6cc] bg-[#fff5f6] p-4 text-left">
               <p className="text-xs font-semibold uppercase tracking-[.12em] text-[#f3263a]">
                 {personalBests.length} new personal best{personalBests.length === 1 ? '' : 's'}
               </p>
@@ -399,6 +433,17 @@ export function WorkoutSession() {
               </ul>
             </div>
           )}
+          {session?.trainer_feedback ? (
+            <div className="mb-6 rounded-2xl border border-[#cfe7f5] bg-white p-4 text-left">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.12em] text-[#1787c4]">
+                <MessageCircle className="size-3.5" />Trainer feedback
+              </p>
+              <p className="mt-2 whitespace-pre-line text-sm text-[#0f2a3a]">{session.trainer_feedback}</p>
+              {session.feedback_at && <p className="mt-2 text-xs text-[#94a3b8]">{formatRelative(session.feedback_at)}</p>}
+            </div>
+          ) : justFinished && session?.trainer_id ? (
+            <p className="mb-6 text-xs text-[#64748b]">Your trainer has been told you finished. Their feedback will show here.</p>
+          ) : null}
           <Link to="/app/workouts" className="btn-primary">
             Done
           </Link>
@@ -564,6 +609,27 @@ export function WorkoutSession() {
       </div>
 
       {completionModal}
+    </div>
+  )
+}
+
+const CONFETTI_COLORS = ['#28a9e8', '#f3263a', '#68d6e8', '#075a38', '#ffc53d']
+
+function Confetti() {
+  return (
+    <div className="pointer-events-none absolute inset-0 motion-reduce:hidden" aria-hidden="true">
+      {Array.from({ length: 36 }, (_, i) => (
+        <span
+          key={i}
+          className="absolute top-0 block h-3 w-1.5 rounded-sm animate-confetti"
+          style={{
+            left: `${(i * 37) % 100}%`,
+            backgroundColor: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+            animationDelay: `${(i % 9) * 0.12}s`,
+            animationDuration: `${2.2 + (i % 5) * 0.35}s`,
+          }}
+        />
+      ))}
     </div>
   )
 }

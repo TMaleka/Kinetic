@@ -12,6 +12,7 @@ import { GoalTracker } from '../../components/GoalTracker'
 import { intakeFromGoalRow } from '../../lib/intake'
 import { TrainerCheckins } from '../../components/TrainerCheckins'
 import { ProgressJourney } from '../../components/ProgressJourney'
+import { WorkoutFeedback } from '../../components/WorkoutFeedback'
 import { nudgeMessage, whatsappLink, type NudgeReason } from '../../lib/reminders'
 
 function StatCard({ label, value, detail, icon: Icon, accent = 'lime' }: { label: string; value: string; detail: string; icon: any; accent?: 'lime' | 'lavender' | 'peach' }) {
@@ -77,7 +78,7 @@ export function ClientDetail() {
 
       const { data: sessionData } = await supabase
         .from('workout_sessions')
-        .select('*')
+        .select('*, session_logs(exercise_name, set_number, reps, weight, completed)')
         .eq('client_id', clientId)
         .order('scheduled_date', { ascending: false })
 
@@ -224,6 +225,9 @@ export function ClientDetail() {
   const missedRecent = sessions.filter(
     (s) => effectiveStatus(s) === 'missed' && s.scheduled_date >= toLocalISO(addDays(new Date(), -7)),
   ).length
+  const awaitingFeedback = sessions
+    .slice(0, 5)
+    .filter((s) => s.status === 'completed' && s.trainer_id === profile?.id && !s.trainer_feedback).length
   const nudgeReason: NudgeReason = missedRecent > 0 ? 'missed_workout' : 'general'
 
   const weightData = measurements
@@ -437,12 +441,17 @@ export function ClientDetail() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-xl font-semibold text-[#0f2a3a]">Recent workouts</h2>
-              <p className="mt-1 text-xs text-[#64748b]">Latest session history</p>
+              <p className="mt-1 text-xs text-[#64748b]">
+                {awaitingFeedback > 0
+                  ? `${awaitingFeedback} completed workout${awaitingFeedback === 1 ? '' : 's'} waiting for your feedback`
+                  : 'Latest session history'}
+              </p>
             </div>
           </div>
           <div className="mt-6 space-y-3">
             {sessions.slice(0, 5).map((session) => ({ ...session, status: effectiveStatus(session) })).map((s) => (
-              <div key={s.id} className="flex items-center gap-4 rounded-xl border border-[#e3eff6] p-4">
+              <div key={s.id} className="rounded-xl border border-[#e3eff6] p-4">
+              <div className="flex items-center gap-4">
                 <div className={`grid size-10 place-items-center rounded-xl ${
                   s.status === 'completed' ? 'bg-[#d6f0e3] text-[#075a38]' :
                   s.status === 'missed' ? 'bg-[#fde3e6] text-[#f3263a]' :
@@ -463,6 +472,8 @@ export function ClientDetail() {
                 }`}>
                   {s.status.replace('_', ' ')}
                 </span>
+              </div>
+              {s.status === 'completed' && s.trainer_id === profile?.id && <WorkoutFeedback session={s} onSaved={loadData} />}
               </div>
             ))}
           </div>

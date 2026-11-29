@@ -229,7 +229,7 @@ export function ClientProgress() {
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[.14em] text-[#1787c4]">Your results</p>
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">Progress</h1>
-          <p className="mt-2 text-sm text-[#64748b]">Track your fitness journey.</p>
+          <p className="mt-2 text-sm text-[#64748b]">See how far you've come since you started.</p>
         </div>
         <button
           onClick={() => setShowAddMeasurement(true)}
