@@ -121,12 +121,11 @@ export function ProgressJourney({ clientId, viewer }: { clientId: string; viewer
     })
   }
   for (const s of stats.filter((s) => s.points.length > 1).slice(0, 4)) {
-    const bodyweight = s.first.weight === 0 && s.best.weight === 0
     rows.push({
       label: s.name,
       start: formatSet(s.first),
-      now: formatSet(s.best),
-      delta: bodyweight ? change(s.first.reps, s.best.reps, ' reps') : change(s.first.weight, s.best.weight, ' kg'),
+      now: formatSet(s.latest),
+      delta: s.first.weight === s.latest.weight ? change(s.first.reps, s.latest.reps, ' reps') : change(s.first.weight, s.latest.weight, ' kg'),
     })
   }
   if (startWeeks && nowWeeks && weeks.length >= 2) {

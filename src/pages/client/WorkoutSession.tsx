@@ -120,7 +120,7 @@ export function WorkoutSession() {
       setFeeling(sessionData?.feeling || 0)
       if (sessionData?.client_id) {
         fetchSessionsWithLogs([sessionData.client_id])
-          .then((all) => setHistory(exerciseHistory(all, sessionId)))
+          .then((all) => setHistory(exerciseHistory(all, sessionId, sessionData.completed_at || new Date().toISOString())))
           .catch((err) => console.error('Failed to load exercise history', err))
       }
 

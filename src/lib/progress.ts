@@ -91,20 +91,21 @@ function completedSorted(sessions: SessionWithLogs[]): SessionWithLogs[] {
 export function exerciseStats(sessions: SessionWithLogs[]): ExerciseStat[] {
   const map = new Map<string, ExerciseStat>()
   for (const s of completedSorted(sessions)) {
-    const byExercise = new Map<string, SetLog[]>()
+    const byExercise = new Map<string, { name: string; logs: SetLog[] }>()
     for (const log of s.session_logs || []) {
-      const key = log.exercise_name.trim()
-      if (!byExercise.has(key)) byExercise.set(key, [])
-      byExercise.get(key)!.push(log)
+      const name = log.exercise_name.trim()
+      const key = name.toLowerCase()
+      if (!byExercise.has(key)) byExercise.set(key, { name, logs: [] })
+      byExercise.get(key)!.logs.push(log)
     }
     const date = sessionDate(s)
-    for (const [name, logs] of byExercise) {
+    for (const [key, { name, logs }] of byExercise) {
       const top = topSet(logs)
       if (!top) continue
       const point = { date, ...top }
-      const stat = map.get(name.toLowerCase())
+      const stat = map.get(key)
       if (!stat) {
-        map.set(name.toLowerCase(), { name, points: [point], first: point, best: point, latest: point, records: [] })
+        map.set(key, { name, points: [point], first: point, best: point, latest: point, records: [] })
         continue
       }
       stat.points.push(point)
@@ -118,11 +119,15 @@ export function exerciseStats(sessions: SessionWithLogs[]): ExerciseStat[] {
   return [...map.values()].sort((a, b) => b.points.length - a.points.length || a.name.localeCompare(b.name))
 }
 
-/** Best set and most recent session per exercise, from completed sessions other than `excludeSessionId`. */
-export function exerciseHistory(sessions: SessionWithLogs[], excludeSessionId?: string) {
+/**
+ * Best set and most recent session per exercise, from sessions completed before `before`
+ * (an ISO timestamp), so reopening an old workout compares it with what came before it.
+ */
+export function exerciseHistory(sessions: SessionWithLogs[], excludeSessionId?: string, before?: string) {
   const result = new Map<string, { best: { weight: number; reps: number }; last: SetLog[]; lastDate: string }>()
   for (const s of completedSorted(sessions)) {
     if (s.id === excludeSessionId) continue
+    if (before && (s.completed_at || s.scheduled_date) >= before) continue
     const byExercise = new Map<string, SetLog[]>()
     for (const log of s.session_logs || []) {
       const key = log.exercise_name.trim().toLowerCase()
