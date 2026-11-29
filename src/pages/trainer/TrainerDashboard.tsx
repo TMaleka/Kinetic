@@ -10,6 +10,7 @@ import { intakeFromGoalRow } from '../../lib/intake'
 import { checkinFlags, fetchCheckins, weekStartISO } from '../../lib/checkins'
 import { nudgeMessage, whatsappLink } from '../../lib/reminders'
 import { CoachingInsights } from '../../components/CoachingInsights'
+import { TrainerWeeklyOverview } from '../../components/WeeklySummary'
 
 type AttentionItem = {
   clientId: string
@@ -415,6 +416,8 @@ export function TrainerDashboard() {
           </ol>
         </Hint>
       )}
+
+      {profile && <TrainerWeeklyOverview trainerId={profile.id} />}
 
       {profile && <CoachingInsights trainerId={profile.id} />}
 
