@@ -50,7 +50,7 @@ export function ClientHeader() {
   const itemClass = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition'
 
   return (
-    <header className="sticky top-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center border-b border-[#d9e9f2] bg-[#f7fbfd]/95 px-4 py-3 backdrop-blur lg:px-10">
+    <header className="sticky top-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center border-b border-[#d9e9f2] bg-[#f7fbfd] px-4 py-3 lg:px-10">
       <div>
         <button
           onClick={() => setMenuOpen(true)}
