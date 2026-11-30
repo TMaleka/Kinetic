@@ -335,7 +335,9 @@ export function ClientDashboard() {
         const t = new Date(iso)
         return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
       }
-      const doneToday = rows.filter((s) => s.status === 'completed' && s.completed_at && localDay(s.completed_at) === today)
+      const doneToday = rows
+        .filter((s) => s.status === 'completed' && s.completed_at && localDay(s.completed_at) === today)
+        .sort((a, b) => (a.completed_at! < b.completed_at! ? -1 : 1))
       const todaySession =
         todays.find((s) => s.status !== 'completed') || doneToday[doneToday.length - 1] || todays[todays.length - 1] || null
       const next = rows.find((s) => s.scheduled_date > today && s.status !== 'completed') || null
