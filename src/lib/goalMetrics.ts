@@ -82,12 +82,11 @@ export function metricsForGoal(details: Partial<IntakeDetails> | null, fallback?
 export function progressPercent(def: MetricDef, latest?: number): number | null {
   if (latest === undefined || def.target === undefined) return null
   const start = def.baseline
-  if (start === undefined || start === def.target) {
-    const hit = def.lowerIsBetter ? latest <= def.target : latest >= def.target
-    return hit ? 100 : null
-  }
+  const hit = def.lowerIsBetter ? latest <= def.target : latest >= def.target
+  if (hit) return 100
+  if (start === undefined || start === def.target) return null
   const pct = ((latest - start) / (def.target - start)) * 100
-  return Math.max(0, Math.min(100, Math.round(pct)))
+  return Math.max(0, Math.min(99, Math.round(pct)))
 }
 
 export const goalGroupLabel = goalLabel

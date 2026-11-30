@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Target, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { fetchGoalHistory } from '../lib/activeGoal'
-import { intakeFromGoalRow, goalLabel } from '../lib/intake'
-import { metricsForGoal, progressPercent, type MetricDef } from '../lib/goalMetrics'
+import { goalLabel } from '../lib/intake'
+import { progressPercent, type MetricDef } from '../lib/goalMetrics'
+import { fetchGoalProgress, type Point } from '../lib/goalProgress'
 import { todayISO } from '../lib/queries'
-
-type Point = { date: string; value: number }
 
 function Sparkline({ points, lowerIsBetter }: { points: Point[]; lowerIsBetter: boolean }) {
   if (points.length < 2) return <div className="h-10" />
@@ -21,7 +19,7 @@ function Sparkline({ points, lowerIsBetter }: { points: Point[]; lowerIsBetter: 
   )
 }
 
-export function GoalTracker({ clientId, canLog = true, refreshKey = 0 }: { clientId: string; canLog?: boolean; refreshKey?: number }) {
+export function GoalTracker({ clientId, canLog = true, refreshKey = 0, autoLogKey }: { clientId: string; canLog?: boolean; refreshKey?: number; autoLogKey?: string | null }) {
   const [defs, setDefs] = useState<MetricDef[]>([])
   const [goalText, setGoalText] = useState('')
   const [points, setPoints] = useState<Record<string, Point[]>>({})
@@ -36,25 +34,9 @@ export function GoalTracker({ clientId, canLog = true, refreshKey = 0 }: { clien
   const load = async () => {
     setLoading(true)
     try {
-      const { active, since } = await fetchGoalHistory(clientId)
-      const metricDefs = metricsForGoal(active ? intakeFromGoalRow(active) : null, active || undefined)
+      const { active, defs: metricDefs, points: byKey } = await fetchGoalProgress(clientId)
       setDefs(metricDefs)
       setGoalText(active?.goal || '')
-      const [{ data: ms }, { data: gm, error: gmError }] = await Promise.all([
-        supabase.from('measurements').select('logged_at, created_at, body_weight, waist').eq('client_id', clientId).order('logged_at').order('created_at'),
-        supabase.from('goal_metrics').select('metric, value, logged_at, created_at').eq('client_id', clientId).order('logged_at').order('created_at'),
-      ])
-      if (gmError) console.error('goal_metrics unavailable:', gmError)
-      const byKey: Record<string, Point[]> = {}
-      const push = (k: string, date: string, v: unknown) => {
-        if (v === null || v === undefined || (since && date < since)) return
-        ;(byKey[k] ||= []).push({ date, value: Number(v) })
-      }
-      for (const m of ms || []) {
-        push('weight', m.logged_at, m.body_weight)
-        push('waist', m.logged_at, m.waist)
-      }
-      for (const g of gm || []) push(g.metric, g.logged_at, g.value)
       setPoints(byKey)
     } catch (err) {
       console.error('Failed to load goal progress:', err)
@@ -66,6 +48,14 @@ export function GoalTracker({ clientId, canLog = true, refreshKey = 0 }: { clien
   useEffect(() => {
     load()
   }, [clientId, refreshKey])
+
+  const [autoOpened, setAutoOpened] = useState(false)
+  useEffect(() => {
+    if (!canLog || !autoLogKey || autoOpened || loading) return
+    const def = defs.find((d) => d.key === autoLogKey) || defs[0]
+    if (def) openLog(def)
+    setAutoOpened(true)
+  }, [autoLogKey, autoOpened, loading, defs, canLog])
 
   const openLog = (def: MetricDef) => {
     setLogging(def)

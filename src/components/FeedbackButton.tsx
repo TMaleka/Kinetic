@@ -11,10 +11,9 @@ const CATEGORIES = [
   { id: 'other', label: 'Other' },
 ] as const
 
-export function FeedbackButton() {
+export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { profile } = useAuth()
   const location = useLocation()
-  const [open, setOpen] = useState(false)
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]['id']>('bug')
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
@@ -22,7 +21,7 @@ export function FeedbackButton() {
   const [sent, setSent] = useState(false)
 
   const close = () => {
-    setOpen(false)
+    onClose()
     setTimeout(() => { setSent(false); setError('') }, 200)
   }
 
@@ -48,15 +47,6 @@ export function FeedbackButton() {
   }
 
   return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        aria-label="Send feedback"
-        className="flex h-9 items-center gap-1.5 rounded-full border border-[#d9e9f2] px-3 text-xs font-semibold text-[#64748b] hover:bg-[#e0f2fb]"
-      >
-        <MessageSquarePlus className="size-4" />
-        <span className="hidden md:inline">Feedback</span>
-      </button>
       <Modal open={open} onClose={close} title="Send feedback">
         {sent ? (
           <div className="space-y-4">
@@ -95,6 +85,22 @@ export function FeedbackButton() {
           </div>
         )}
       </Modal>
+  )
+}
+
+export function FeedbackButton() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        aria-label="Send feedback"
+        className="flex h-9 items-center gap-1.5 rounded-full border border-[#d9e9f2] px-3 text-xs font-semibold text-[#64748b] hover:bg-[#e0f2fb]"
+      >
+        <MessageSquarePlus className="size-4" />
+        <span className="hidden md:inline">Feedback</span>
+      </button>
+      <FeedbackModal open={open} onClose={() => setOpen(false)} />
     </>
   )
 }

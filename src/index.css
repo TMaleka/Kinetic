@@ -113,3 +113,8 @@
     @apply stat-card bg-[#dff2fc];
   }
 }
+
+@layer utilities {
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}

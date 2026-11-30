@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { X, Lightbulb } from 'lucide-react'
 
 export function Modal({
@@ -14,6 +14,16 @@ export function Modal({
   children: ReactNode
   maxWidth?: string
 }) {
+  const closeButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement as HTMLElement | null
+    closeButton.current?.focus()
+    return () => {
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [open])
+
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
@@ -21,7 +31,7 @@ export function Modal({
       <div className={`relative w-full ${maxWidth} card p-6 max-h-[90vh] overflow-y-auto animate-scale-in`}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold font-display">{title}</h2>
-          <button onClick={onClose} className="btn-ghost p-1.5 rounded-lg">
+          <button ref={closeButton} onClick={onClose} aria-label="Close" className="btn-ghost p-1.5 rounded-lg">
             <X size={20} />
           </button>
         </div>

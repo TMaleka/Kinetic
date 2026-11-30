@@ -72,6 +72,18 @@ function SummaryTiles({ s, which }: { s: WeekSummary; which: Which }) {
   )
 }
 
+export function sendClientWeeklyRecap(clientId: string, rows: SessionWithLogs[]) {
+  const last = summarizeWeek(rows, lastWeekStart())
+  if (last.due === 0) return
+  const pbs = last.prs.length ? `, ${plural(last.prs.length, 'personal best')}` : ''
+  ensureWeeklySummaryNotification(
+    clientId,
+    last.weekStart,
+    'Your week in review',
+    `${weekRangeLabel(last.weekStart)}: ${last.done} of ${plural(last.due, 'workout')} done${pbs}. Every workout moves you forward.`,
+  ).catch((err) => console.error('Weekly summary notification failed', err))
+}
+
 export function ClientWeeklySummary({ clientId }: { clientId: string }) {
   const [sessions, setSessions] = useState<SessionWithLogs[] | null>(null)
   const [which, setWhich] = useState<Which>(new Date().getDay() === 1 ? 'last' : 'this')
@@ -82,16 +94,7 @@ export function ClientWeeklySummary({ clientId }: { clientId: string }) {
       .then((rows) => {
         if (cancelled) return
         setSessions(rows)
-        const last = summarizeWeek(rows, lastWeekStart())
-        if (last.due > 0) {
-          const pbs = last.prs.length ? `, ${plural(last.prs.length, 'personal best')}` : ''
-          ensureWeeklySummaryNotification(
-            clientId,
-            last.weekStart,
-            'Your week in review',
-            `${weekRangeLabel(last.weekStart)}: ${last.done} of ${plural(last.due, 'workout')} done${pbs}. Every workout moves you forward.`,
-          ).catch((err) => console.error('Weekly summary notification failed', err))
-        }
+        sendClientWeeklyRecap(clientId, rows)
       })
       .catch((err) => console.error('Failed to load weekly summary', err))
     return () => {
