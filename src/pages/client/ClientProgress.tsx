@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { ClientWeeklySummary } from '../../components/WeeklySummary'
 import { ProgressJourney } from '../../components/ProgressJourney'
 import { GoalTracker } from '../../components/GoalTracker'
 import { Plus, Camera, X, ChevronRight, Target, TrendingUp } from 'lucide-react'
@@ -11,6 +13,11 @@ import { createNotification } from '../../lib/notifications'
 
 export function ClientProgress() {
   const { profile } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [autoLogKey] = useState(() => searchParams.get('log'))
+  useEffect(() => {
+    if (searchParams.has('log')) setSearchParams({}, { replace: true })
+  }, [])
   const [rangeWeeks, setRangeWeeks] = useState(8)
   const [measurements, setMeasurements] = useState<any[]>([])
   const [photos, setPhotos] = useState<any[]>([])
@@ -239,9 +246,11 @@ export function ClientProgress() {
         </button>
       </div>
 
-      {profile && <ProgressJourney clientId={profile.id} viewer="client" key={measurements.length} />}
+      {profile && <GoalTracker clientId={profile.id} refreshKey={measurements.length} autoLogKey={autoLogKey} />}
 
-      {profile && <GoalTracker clientId={profile.id} refreshKey={measurements.length} />}
+      {profile && <ClientWeeklySummary clientId={profile.id} />}
+
+      {profile && <ProgressJourney clientId={profile.id} viewer="client" key={measurements.length} />}
 
       <div className="grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
         <section className="card p-6">
