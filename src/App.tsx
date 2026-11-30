@@ -25,6 +25,12 @@ import { ClientGoals } from './pages/client/ClientGoals'
 import { ClientCheckin } from './pages/client/ClientCheckin'
 import { ClientOnboarding } from './pages/onboarding/ClientOnboarding'
 
+// Remount on every plan route so "New plan" never inherits the plan being edited.
+function FreshPlanBuilder() {
+  const { pathname } = useLocation()
+  return <PlanBuilder key={pathname} />
+}
+
 function ProtectedRoutes() {
   const { session, profile, loading } = useAuth()
 
@@ -40,8 +46,8 @@ function ProtectedRoutes() {
           <Route path="/trainer/clients" element={<TrainerClients />} />
           <Route path="/trainer/clients/:clientId" element={<ClientDetail />} />
           <Route path="/trainer/plans" element={<WorkoutPlans />} />
-          <Route path="/trainer/plans/:planId/edit" element={<PlanBuilder />} />
-          <Route path="/trainer/plans/new" element={<PlanBuilder />} />
+          <Route path="/trainer/plans/:planId/edit" element={<FreshPlanBuilder />} />
+          <Route path="/trainer/plans/new" element={<FreshPlanBuilder />} />
           <Route path="/trainer/insights" element={<TrainerInsights />} />
           <Route path="/trainer/profile" element={<TrainerProfile />} />
           <Route path="*" element={<Navigate to="/trainer" replace />} />
