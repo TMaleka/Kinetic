@@ -77,7 +77,7 @@ export function NotificationBell({ role }: { role: 'trainer' | 'client' }) {
 
   const openNotification = (n: Notification) => {
     if (!n.read) handleMarkRead(n.id)
-    const target = role === 'client' ? clientTarget(n) : n.type === 'weekly_summary' ? '/trainer' : null
+    const target = role === 'client' ? clientTarget(n) : n.type === 'weekly_summary' ? '/trainer/insights' : null
     if (target) {
       setShowNotifications(false)
       navigate(target)

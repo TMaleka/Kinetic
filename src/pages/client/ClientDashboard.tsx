@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Calendar, Check, ChevronLeft, ChevronRight, ClipboardCheck, Download, Dumbbell, Flame, Play, Share2, Target, TrendingUp, Trophy } from 'lucide-react'
+import { Calendar, Check, ClipboardCheck, Download, Dumbbell, Flame, Play, Share2, Target, TrendingUp, Trophy } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Modal, Spinner } from '../../components/ui'
+import { HomeCarousel, Ring, Slide } from '../../components/HomeCarousel'
 import { todayISO, computeStreak, formatDate } from '../../lib/queries'
 import { fetchCheckins, weekStartISO, type WeeklyCheckin } from '../../lib/checkins'
 import { ensureClientReminders } from '../../lib/reminders'
@@ -52,42 +53,6 @@ function sessionStats(s: SessionWithLogs, all: SessionWithLogs[]) {
     if (top && prev && setBeats(top, prev)) prs++
   }
   return { sets, volume: Math.round(volume), prs }
-}
-
-function Ring({ pct, size = 168 }: { pct: number | null; size?: number }) {
-  const r = size / 2 - 12
-  const c = 2 * Math.PI * r
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e0f3fc" strokeWidth="14" />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="url(#ring)"
-        strokeWidth="14"
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={c - (c * (pct ?? 0)) / 100}
-        className="transition-[stroke-dashoffset] duration-700"
-      />
-      <defs>
-        <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#28a9e8" />
-          <stop offset="100%" stopColor="#075a38" />
-        </linearGradient>
-      </defs>
-    </svg>
-  )
-}
-
-function Slide({ children, className }: { children: ReactNode; className: string }) {
-  return (
-    <div className="w-full shrink-0 snap-center px-1" role="group" aria-roledescription="slide">
-      <div className={`flex h-full min-h-[480px] flex-col rounded-[28px] p-6 sm:p-8 ${className}`}>{children}</div>
-    </div>
-  )
 }
 
 function TodaySlide({ d, onShare }: { d: HomeData; onShare: () => void }) {
@@ -297,14 +262,10 @@ function GoalSlide({ d }: { d: HomeData }) {
   )
 }
 
-const SLIDES = ['Today', 'Progress', 'Goal']
-
 export function ClientDashboard() {
   const { profile } = useAuth()
   const [data, setData] = useState<HomeData | null>(null)
   const [error, setError] = useState('')
-  const [index, setIndex] = useState(0)
-  const track = useRef<HTMLDivElement>(null)
   const [share, setShare] = useState<{ blob: Blob; url: string } | null>(null)
   const [sharing, setSharing] = useState(false)
   const [shareMsg, setShareMsg] = useState('')
@@ -384,18 +345,6 @@ export function ClientDashboard() {
     }
   }
 
-  const onScroll = () => {
-    const el = track.current
-    if (!el) return
-    setIndex(Math.max(0, Math.min(SLIDES.length - 1, Math.round(el.scrollLeft / el.clientWidth))))
-  }
-
-  const goTo = (i: number) => {
-    const el = track.current
-    if (!el) return
-    el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
-  }
-
   const openShare = async () => {
     if (!data?.today) return
     setSharing(true)
@@ -434,41 +383,14 @@ export function ClientDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-md">
-      <div className="relative">
-        <div
-          ref={track}
-          onScroll={onScroll}
-          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
-          aria-roledescription="carousel"
-          aria-label="Home"
-        >
-          <TodaySlide d={data} onShare={openShare} />
-          <ProgressSlide d={data} />
-          <GoalSlide d={data} />
-        </div>
-        {index > 0 && (
-          <button onClick={() => goTo(index - 1)} aria-label="Previous screen" className="absolute -left-14 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-[#d9e9f2] bg-white text-[#0f2a3a] shadow-sm hover:bg-[#eef7fc] md:grid">
-            <ChevronLeft className="size-5" />
-          </button>
-        )}
-        {index < SLIDES.length - 1 && (
-          <button onClick={() => goTo(index + 1)} aria-label="Next screen" className="absolute -right-14 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-[#d9e9f2] bg-white text-[#0f2a3a] shadow-sm hover:bg-[#eef7fc] md:grid">
-            <ChevronRight className="size-5" />
-          </button>
-        )}
-      </div>
-
-      <div className="mt-5 flex justify-center gap-2">
-        {SLIDES.map((label, i) => (
-          <button
-            key={label}
-            onClick={() => goTo(i)}
-            aria-label={`Show ${label}`}
-            aria-current={i === index}
-            className={`h-2.5 rounded-full transition-all ${i === index ? 'w-7 bg-[#f3263a]' : 'w-2.5 bg-[#c9dbe6] hover:bg-[#94a3b8]'}`}
-          />
-        ))}
-      </div>
+      <HomeCarousel
+        label="Home"
+        slides={[
+          { label: 'Today', node: <TodaySlide d={data} onShare={openShare} /> },
+          { label: 'Progress', node: <ProgressSlide d={data} /> },
+          { label: 'Goal', node: <GoalSlide d={data} /> },
+        ]}
+      />
 
       {sharing && <div className="fixed inset-0 z-50 grid place-items-center bg-[#0f2a3a]/40"><Spinner size={40} /></div>}
       {shareMsg && <p className="mt-4 text-center text-xs text-[#f3263a]">{shareMsg}</p>}

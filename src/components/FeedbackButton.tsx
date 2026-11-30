@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { MessageSquarePlus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Modal, Spinner } from './ui'
@@ -85,22 +84,5 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
           </div>
         )}
       </Modal>
-  )
-}
-
-export function FeedbackButton() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        aria-label="Send feedback"
-        className="flex h-9 items-center gap-1.5 rounded-full border border-[#d9e9f2] px-3 text-xs font-semibold text-[#64748b] hover:bg-[#e0f2fb]"
-      >
-        <MessageSquarePlus className="size-4" />
-        <span className="hidden md:inline">Feedback</span>
-      </button>
-      <FeedbackModal open={open} onClose={() => setOpen(false)} />
-    </>
   )
 }

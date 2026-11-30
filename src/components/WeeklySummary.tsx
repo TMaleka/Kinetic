@@ -147,6 +147,31 @@ export function ClientWeeklySummary({ clientId }: { clientId: string }) {
   )
 }
 
+export function sendTrainerWeeklyRecap(
+  trainerId: string,
+  list: { id: string }[],
+  rows: SessionWithLogs[],
+  checkinRows: { client_id: string; week_start: string }[] | null,
+) {
+  const week = lastWeekStart()
+  const last = list.map((c) => summarizeWeek(rows.filter((s) => s.client_id === c.id), week))
+  const due = last.reduce((n, s) => n + s.due, 0)
+  if (due > 0) {
+    const done = last.reduce((n, s) => n + s.done, 0)
+    const pbs = last.reduce((n, s) => n + s.prs.length, 0)
+    const active = last.filter((s) => s.due > 0).length
+    const checked = checkinRows ? new Set(checkinRows.filter((r) => r.week_start === week).map((r) => r.client_id)).size : null
+    const parts = [`${done} of ${plural(due, 'workout')} done (${Math.round((done / due) * 100)}%)`, plural(pbs, 'personal best')]
+    if (checked !== null) parts.push(`${checked} of ${plural(list.length, 'client')} checked in`)
+    ensureWeeklySummaryNotification(
+      trainerId,
+      week,
+      'Weekly overview',
+      `${weekRangeLabel(week)}: ${parts.join(', ')}. ${plural(active, 'client')} had workouts scheduled.`,
+    ).catch((err) => console.error('Weekly overview notification failed', err))
+  }
+}
+
 type ClientWeek = { id: string; name: string; summary: WeekSummary; checkedIn: boolean | null }
 
 export function TrainerWeeklyOverview({ trainerId }: { trainerId: string }) {
@@ -178,23 +203,7 @@ export function TrainerWeeklyOverview({ trainerId }: { trainerId: string }) {
         setCheckins(checkinRows)
         setClients(list)
 
-        const week = lastWeekStart()
-        const last = list.map((c) => summarizeWeek(rows.filter((s) => s.client_id === c.id), week))
-        const due = last.reduce((n, s) => n + s.due, 0)
-        if (due > 0) {
-          const done = last.reduce((n, s) => n + s.done, 0)
-          const pbs = last.reduce((n, s) => n + s.prs.length, 0)
-          const active = last.filter((s) => s.due > 0).length
-          const checked = checkinRows ? new Set(checkinRows.filter((r) => r.week_start === week).map((r) => r.client_id)).size : null
-          const parts = [`${done} of ${plural(due, 'workout')} done (${Math.round((done / due) * 100)}%)`, plural(pbs, 'personal best')]
-          if (checked !== null) parts.push(`${checked} of ${plural(list.length, 'client')} checked in`)
-          ensureWeeklySummaryNotification(
-            trainerId,
-            week,
-            'Weekly overview',
-            `${weekRangeLabel(week)}: ${parts.join(', ')}. ${plural(active, 'client')} had workouts scheduled.`,
-          ).catch((err) => console.error('Weekly overview notification failed', err))
-        }
+        sendTrainerWeeklyRecap(trainerId, list, rows, checkinRows)
       } catch (err) {
         console.error('Failed to load weekly overview', err)
         if (!cancelled) setClients([])
