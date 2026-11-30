@@ -191,7 +191,8 @@ function ProgressSlide({ d }: { d: HomeData }) {
   const unit = h?.def.unit || ''
   const fmt = (v: number) => `${formatKg(v)}${unit.startsWith('/') ? unit : ` ${unit}`}`
   const toGo = h && h.latest !== undefined && h.def.target !== undefined ? Math.abs(h.def.target - h.latest) : null
-  const reached = h?.pct === 100
+  const reached =
+    !!h && h.latest !== undefined && h.def.target !== undefined && (h.def.lowerIsBetter ? h.latest <= h.def.target : h.latest >= h.def.target)
 
   return (
     <Slide className="border border-[#d9e9f2] bg-white">
@@ -330,7 +331,13 @@ export function ClientDashboard() {
       sendClientWeeklyRecap(profile.id, rows)
 
       const todays = rows.filter((s) => s.scheduled_date === today)
-      const todaySession = todays.find((s) => s.status !== 'completed') || todays[todays.length - 1] || null
+      const localDay = (iso: string) => {
+        const t = new Date(iso)
+        return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+      }
+      const doneToday = rows.filter((s) => s.status === 'completed' && s.completed_at && localDay(s.completed_at) === today)
+      const todaySession =
+        todays.find((s) => s.status !== 'completed') || doneToday[doneToday.length - 1] || todays[todays.length - 1] || null
       const next = rows.find((s) => s.scheduled_date > today && s.status !== 'completed') || null
       const streak = computeStreak(rows.filter((s) => s.scheduled_date <= today))
       const stats = todaySession?.status === 'completed' ? sessionStats(todaySession, rows) : { sets: 0, volume: 0, prs: 0 }
@@ -394,7 +401,7 @@ export function ClientDashboard() {
     try {
       const card: ShareCardData = {
         title: data.today.title,
-        dateLabel: new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' }),
+        dateLabel: new Date(data.today.completed_at || Date.now()).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' }),
         sets: data.sets,
         volume: data.volume,
         streak: data.streak,
