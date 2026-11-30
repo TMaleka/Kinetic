@@ -1,26 +1,42 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CircleHelp, ClipboardCheck, Dumbbell, Home, LogOut, Menu, MessageSquarePlus, Target, TrendingUp, UserRound, X } from 'lucide-react'
+import { CircleHelp, ClipboardCheck, Dumbbell, Home, Lightbulb, LogOut, Menu, MessageSquarePlus, Plus, Target, TrendingUp, UserRound, Users, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { getInitials } from '../lib/queries'
 import { NotificationBell } from './NotificationBell'
 import { FeedbackModal } from './FeedbackButton'
-import { HELP } from './Topbar'
+import { HELP } from '../lib/help'
 import { Modal } from './ui'
 
-const NAV = [
+type Role = 'trainer' | 'client'
+
+const NAV: Record<Role, { to: string; label: string; icon: typeof Home }[]> = {
+  client: [
   { to: '/app', label: 'Home', icon: Home },
   { to: '/app/workouts', label: 'Workouts', icon: Dumbbell },
   { to: '/app/goals', label: 'My goals', icon: Target },
   { to: '/app/progress', label: 'My progress', icon: TrendingUp },
   { to: '/app/checkin', label: 'Weekly check-in', icon: ClipboardCheck },
   { to: '/app/profile', label: 'Profile', icon: UserRound },
-]
+  ],
+  trainer: [
+    { to: '/trainer', label: 'Home', icon: Home },
+    { to: '/trainer/clients', label: 'Clients', icon: Users },
+    { to: '/trainer/plans', label: 'Workout plans', icon: Dumbbell },
+    { to: '/trainer/plans/new', label: 'New plan', icon: Plus },
+    { to: '/trainer/insights', label: 'Insights', icon: Lightbulb },
+    { to: '/trainer/profile', label: 'Profile', icon: UserRound },
+  ],
+}
 
-const isActive = (path: string, to: string) => (to === '/app' ? path === '/app' : path.startsWith(to))
+function activeItem(path: string, items: { to: string }[]) {
+  return items
+    .filter((i) => path === i.to || (i.to !== items[0].to && path.startsWith(`${i.to}/`)))
+    .sort((a, b) => b.to.length - a.to.length)[0]?.to
+}
 
-export function ClientHeader() {
+export function AppHeader({ role }: { role: Role }) {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -71,6 +87,8 @@ export function ClientHeader() {
     window.location.href = '/auth'
   }
 
+  const home = NAV[role][0].to
+  const current = activeItem(pathname, NAV[role])
   const itemClass = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition'
 
   return (
@@ -86,11 +104,11 @@ export function ClientHeader() {
           <Menu className="size-5" />
         </button>
       </div>
-      <button onClick={() => navigate('/app')} className="font-display text-[22px] font-semibold tracking-tight text-[#0f2a3a]" aria-label="KineTic home">
+      <button onClick={() => navigate(home)} className="font-display text-[22px] font-semibold tracking-tight text-[#0f2a3a]" aria-label="KineTic home">
         kinetic<span className="text-[#f3263a]">.</span>
       </button>
       <div className="flex justify-end">
-        <NotificationBell role="client" />
+        <NotificationBell role={role} />
       </div>
 
       {menuOpen && createPortal(
@@ -103,7 +121,7 @@ export function ClientHeader() {
                   {profile ? getInitials(profile.full_name) : '?'}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#0f2a3a]">{profile?.full_name || 'Client'}</p>
+                  <p className="truncate text-sm font-semibold text-[#0f2a3a]">{profile?.full_name || (role === 'trainer' ? 'Trainer' : 'Client')}</p>
                   <p className="truncate text-xs text-[#64748b]">{profile?.email}</p>
                 </div>
               </div>
@@ -112,8 +130,8 @@ export function ClientHeader() {
               </button>
             </div>
             <div className="flex-1 space-y-1 overflow-y-auto p-3">
-              {NAV.map(({ to, label, icon: Icon }) => {
-                const active = isActive(pathname, to)
+              {NAV[role].map(({ to, label, icon: Icon }) => {
+                const active = current === to
                 return (
                   <button
                     key={to}
@@ -148,7 +166,7 @@ export function ClientHeader() {
         <>
       <Modal open={showHelp} onClose={() => setShowHelp(false)} title="How KineTic works">
         <div className="space-y-4">
-          {HELP.client.map((item) => (
+          {HELP[role].map((item) => (
             <div key={item.title} className="rounded-xl bg-[#eef7fc] p-4">
               <p className="text-sm font-semibold text-[#0f2a3a]">{item.title}</p>
               <p className="mt-1 text-xs leading-relaxed text-[#475569]">{item.body}</p>
