@@ -21,7 +21,7 @@ export function Modal({
       <div className={`relative w-full ${maxWidth} card p-6 max-h-[90vh] overflow-y-auto animate-scale-in`}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold font-display">{title}</h2>
-          <button onClick={onClose} className="btn-ghost p-1.5 rounded-lg">
+          <button onClick={onClose} autoFocus aria-label="Close" className="btn-ghost p-1.5 rounded-lg">
             <X size={20} />
           </button>
         </div>

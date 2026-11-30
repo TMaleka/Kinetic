@@ -57,7 +57,7 @@ export function ClientHeader() {
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
-      opener?.focus()
+      if (!document.activeElement || document.activeElement === document.body) opener?.focus()
     }
   }, [menuOpen])
 
