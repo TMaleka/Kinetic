@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CircleHelp, ClipboardCheck, Dumbbell, Home, LogOut, Menu, MessageSquarePlus, Target, TrendingUp, UserRound, X } from 'lucide-react'
@@ -30,11 +30,35 @@ export function ClientHeader() {
 
   useEffect(() => setMenuOpen(false), [pathname])
 
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const drawer = useRef<HTMLElement>(null)
+
   useEffect(() => {
     if (!menuOpen) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false)
+    const opener = menuButton.current
+    drawer.current?.querySelector<HTMLElement>('button')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return setMenuOpen(false)
+      if (e.key !== 'Tab' || !drawer.current) return
+      const items = drawer.current.querySelectorAll<HTMLElement>('button')
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (!drawer.current.contains(document.activeElement)) {
+        e.preventDefault()
+        first?.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last?.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first?.focus()
+      }
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      opener?.focus()
+    }
   }, [menuOpen])
 
   const go = (to: string) => {
@@ -53,6 +77,7 @@ export function ClientHeader() {
     <header className="sticky top-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center border-b border-[#d9e9f2] bg-[#f7fbfd] px-4 py-3 lg:px-10">
       <div>
         <button
+          ref={menuButton}
           onClick={() => setMenuOpen(true)}
           aria-label="Open menu"
           aria-expanded={menuOpen}
@@ -71,7 +96,7 @@ export function ClientHeader() {
       {menuOpen && createPortal(
         <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-[#0f2a3a]/40 backdrop-blur-sm animate-fade-in" onClick={() => setMenuOpen(false)} />
-          <nav className="absolute inset-y-0 left-0 flex w-[82%] max-w-[320px] flex-col bg-white shadow-2xl animate-slide-in-left">
+          <nav ref={drawer} className="absolute inset-y-0 left-0 flex w-[82%] max-w-[320px] flex-col bg-white shadow-2xl animate-slide-in-left">
             <div className="flex items-center justify-between border-b border-[#e3eff6] p-4">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#d4f4f9] text-xs font-semibold text-[#0e7490]">
