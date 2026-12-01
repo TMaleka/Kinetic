@@ -63,7 +63,7 @@ function TodaySlide({ d, onShare }: { d: HomeData; onShare: () => void }) {
   const dateLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' })
 
   return (
-    <Slide className="relative overflow-hidden bg-gradient-to-br from-[#0f2a3a] via-[#0b4a43] to-[#075a38] text-white">
+    <Slide bleed className="relative overflow-hidden bg-gradient-to-br from-[#0f2a3a] via-[#0b4a43] to-[#075a38] text-white">
       <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-[#28a9e8]/30 blur-2xl" />
       <div className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-[#f3263a]/20 blur-2xl" />
       <div className="relative flex items-center justify-between">
@@ -160,7 +160,7 @@ function ProgressSlide({ d }: { d: HomeData }) {
     !!h && h.latest !== undefined && h.def.target !== undefined && (h.def.lowerIsBetter ? h.latest <= h.def.target : h.latest >= h.def.target)
 
   return (
-    <Slide className="border border-[#d9e9f2] bg-white">
+    <Slide bleed className="bg-white">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#1787c4]">Progress</p>
         <TrendingUp className="size-5 text-[#28a9e8]" />
@@ -213,7 +213,7 @@ function GoalSlide({ d }: { d: HomeData }) {
   const why = d.details?.motivation?.trim() || d.details?.successMeasure?.trim()
 
   return (
-    <Slide className="relative overflow-hidden bg-gradient-to-br from-[#28a9e8] via-[#1787c4] to-[#0f2a3a] text-white">
+    <Slide bleed className="relative overflow-hidden bg-gradient-to-br from-[#28a9e8] via-[#1787c4] to-[#0f2a3a] text-white">
       <div className="pointer-events-none absolute -right-10 top-10 size-48 rounded-full bg-[#68d6e8]/40 blur-2xl" />
       <div className="relative flex items-center justify-between">
         <p className="text-xs font-semibold uppercase tracking-[.14em] text-white/80">My goal</p>
@@ -372,7 +372,7 @@ export function ClientDashboard() {
 
   if (error) {
     return (
-      <div className="flex flex-col items-center py-20 text-center">
+      <div className="flex flex-col items-center px-5 py-20 text-center">
         <p className="mb-4 rounded-lg bg-[#fde3e6] px-4 py-3 text-sm text-[#f3263a]">{error}</p>
         <button onClick={load} className="btn-primary">Retry</button>
       </div>
@@ -382,8 +382,9 @@ export function ClientDashboard() {
   if (!data) return <div className="flex justify-center py-24"><Spinner size={40} /></div>
 
   return (
-    <div className="mx-auto w-full max-w-md">
+    <div className="w-full">
       <HomeCarousel
+        bleed
         label="Home"
         slides={[
           { label: 'Today', node: <TodaySlide d={data} onShare={openShare} /> },
