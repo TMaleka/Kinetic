@@ -29,7 +29,16 @@ export function Ring({ pct, size = 168 }: { pct: number | null; size?: number })
   )
 }
 
-export function Slide({ children, className }: { children: ReactNode; className: string }) {
+export function Slide({ children, className, bleed = false }: { children: ReactNode; className: string; bleed?: boolean }) {
+  if (bleed) {
+    return (
+      <div className="w-full shrink-0 snap-center" role="group" aria-roledescription="slide">
+        <div className={`flex h-full min-h-[calc(100dvh-110px)] flex-col px-6 pb-8 pt-6 sm:px-8 ${className}`}>
+          <div className="mx-auto flex w-full max-w-md flex-1 flex-col">{children}</div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="w-full shrink-0 snap-center px-1" role="group" aria-roledescription="slide">
       <div className={`flex h-full min-h-[480px] flex-col rounded-[28px] p-6 sm:p-8 ${className}`}>{children}</div>
@@ -37,7 +46,7 @@ export function Slide({ children, className }: { children: ReactNode; className:
   )
 }
 
-export function HomeCarousel({ label, slides }: { label: string; slides: { label: string; node: ReactNode }[] }) {
+export function HomeCarousel({ label, slides, bleed = false }: { label: string; slides: { label: string; node: ReactNode }[]; bleed?: boolean }) {
   const [index, setIndex] = useState(0)
   const track = useRef<HTMLDivElement>(null)
 
@@ -70,18 +79,18 @@ export function HomeCarousel({ label, slides }: { label: string; slides: { label
           ))}
         </div>
         {index > 0 && (
-          <button onClick={() => goTo(index - 1)} aria-label="Previous screen" className={`${arrow} -left-14`}>
+          <button onClick={() => goTo(index - 1)} aria-label="Previous screen" className={`${arrow} ${bleed ? 'left-4' : '-left-14'}`}>
             <ChevronLeft className="size-5" />
           </button>
         )}
         {index < slides.length - 1 && (
-          <button onClick={() => goTo(index + 1)} aria-label="Next screen" className={`${arrow} -right-14`}>
+          <button onClick={() => goTo(index + 1)} aria-label="Next screen" className={`${arrow} ${bleed ? 'right-4' : '-right-14'}`}>
             <ChevronRight className="size-5" />
           </button>
         )}
       </div>
 
-      <div className="mt-5 flex justify-center gap-2">
+      <div className={`flex justify-center gap-2 ${bleed ? 'py-4' : 'mt-5'}`}>
         {slides.map((s, i) => (
           <button
             key={s.label}
