@@ -377,7 +377,9 @@ async function fetchCoachNote(clientId: string, checkins: WeeklyCheckin[] | null
     .limit(1)
   if (error) console.error('Workout feedback unavailable:', error)
   const fb = !error && data?.[0]?.trainer_feedback ? data[0] : null
-  const reply = (checkins || []).find((c) => c.trainer_reply && c.replied_at)
+  const reply = (checkins || [])
+    .filter((c) => c.trainer_reply && c.replied_at)
+    .sort((a, b) => b.replied_at!.localeCompare(a.replied_at!))[0]
   const notes: CoachNote[] = []
   if (fb) notes.push({ text: fb.trainer_feedback, at: fb.feedback_at, to: `/app/workouts/${fb.id}`, about: fb.title })
   if (reply) notes.push({ text: reply.trainer_reply!, at: reply.replied_at!, to: '/app/checkin', about: 'your check-in' })
