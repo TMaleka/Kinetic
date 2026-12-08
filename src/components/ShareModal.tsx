@@ -16,7 +16,8 @@ export type ShareRequest = {
 /** Preview a story card, choose which numbers appear, then share or save it. */
 export function ShareModal({ request, onClose }: { request: ShareRequest | null; onClose: () => void }) {
   const [shown, setShown] = useState<Set<string>>(new Set())
-  const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null)
+  const [rendered, setImage] = useState<{ blob: Blob; url: string; shown: Set<string> } | null>(null)
+  const image = rendered?.shown === shown ? rendered : null
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
@@ -28,11 +29,12 @@ export function ShareModal({ request, onClose }: { request: ShareRequest | null;
     if (!request) return
     let cancelled = false
     let url = ''
+    setImage(null)
     renderShareCard(request.build(shown))
       .then((blob) => {
         if (cancelled) return
         url = URL.createObjectURL(blob)
-        setImage({ blob, url })
+        setImage({ blob, url, shown })
       })
       .catch((err) => {
         console.error(err)
