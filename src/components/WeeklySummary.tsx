@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownRight, ArrowUpRight, CalendarCheck, Check, Trophy } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, CalendarCheck, Check, Share2, Trophy } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { Spinner } from './ui'
+import { ShareModal, type ShareRequest } from './ShareModal'
+import { weekShare } from '../lib/shareCard'
 import { fetchSessionsWithLogs, formatKg, type SessionWithLogs } from '../lib/progress'
 import {
   ensureWeeklySummaryNotification,
   lastWeekStart,
   summarizeWeek,
   thisWeekStart,
+  weekDays,
   weekRangeLabel,
   type WeekSummary,
 } from '../lib/weeklySummary'
@@ -87,6 +90,7 @@ export function sendClientWeeklyRecap(clientId: string, rows: SessionWithLogs[])
 export function ClientWeeklySummary({ clientId }: { clientId: string }) {
   const [sessions, setSessions] = useState<SessionWithLogs[] | null>(null)
   const [which, setWhich] = useState<Which>(new Date().getDay() === 1 ? 'last' : 'this')
+  const [share, setShare] = useState<ShareRequest | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -141,8 +145,31 @@ export function ClientWeeklySummary({ clientId }: { clientId: string }) {
               </div>
             </div>
           )}
+          {summary.done > 0 && sessions && (
+            <button
+              onClick={() =>
+                setShare(
+                  weekShare({
+                    rangeLabel: weekRangeLabel(summary.weekStart),
+                    weekStart: summary.weekStart,
+                    done: summary.done,
+                    planned: summary.scheduled,
+                    percent: summary.percent,
+                    days: weekDays(sessions, summary.weekStart).map((d) => d.mark),
+                    sets: summary.sets,
+                    volume: summary.volume,
+                    prs: summary.prs.length,
+                  }),
+                )
+              }
+              className="mt-4 flex items-center gap-1.5 rounded-full bg-[#fde3e6] px-3 py-1.5 text-xs font-semibold text-[#d01a2d] hover:bg-[#fbd0d5]"
+            >
+              <Share2 className="size-3.5" />Share {which === 'last' ? 'last week' : 'my week'}
+            </button>
+          )}
         </>
       )}
+      <ShareModal request={share} onClose={() => setShare(null)} />
     </section>
   )
 }

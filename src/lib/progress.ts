@@ -257,3 +257,30 @@ export function coachingInsights(
   insights.sort((a, b) => (a.tone === 'behind' ? -1 : 0) - (b.tone === 'behind' ? -1 : 0))
   return { status, insights }
 }
+
+export type PersonalRecord = { name: string; date: string; set: BestSet; previous: BestSet }
+
+/** Every time a client beat their previous best on an exercise, newest first. */
+export function personalRecords(sessions: SessionWithLogs[]): PersonalRecord[] {
+  const out: PersonalRecord[] = []
+  for (const stat of exerciseStats(sessions)) {
+    let best = stat.points[0]
+    for (const p of stat.points.slice(1)) {
+      if (setBeats(p, best)) {
+        out.push({ name: stat.name, date: p.date, set: p, previous: best })
+        best = p
+      }
+    }
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** "+16.7%" for a heavier lift, "+2 reps" for more reps at the same weight. */
+export function recordGain(r: { set: { weight: number; reps: number }; previous: { weight: number; reps: number } }): string {
+  if (r.previous.weight > 0 && r.set.weight > r.previous.weight) {
+    return `+${(((r.set.weight - r.previous.weight) / r.previous.weight) * 100).toFixed(1).replace(/\.0$/, '')}%`
+  }
+  if (r.set.weight > r.previous.weight) return `+${formatKg(r.set.weight - r.previous.weight)} kg`
+  const reps = r.set.reps - r.previous.reps
+  return `+${reps} rep${reps === 1 ? '' : 's'}`
+}

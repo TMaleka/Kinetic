@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Check, Plus, Dumbbell, Trophy, ChevronLeft, ChevronRight, Flame, CalendarCheck, MessageCircle } from 'lucide-react'
+import { Check, Plus, Dumbbell, Trophy, ChevronLeft, ChevronRight, Flame, CalendarCheck, MessageCircle, Share2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/ui'
+import { ShareModal, type ShareRequest } from '../../components/ShareModal'
+import { workoutShare } from '../../lib/shareCard'
 import { addActivityEvent, addDays, computeStreak, formatRelative, toLocalISO } from '../../lib/queries'
 import { createNotification } from '../../lib/notifications'
 import { exerciseHistory, fetchSessionsWithLogs, formatSet, setBeats, topSet, type SessionWithLogs } from '../../lib/progress'
@@ -34,6 +36,7 @@ export function WorkoutSession() {
   const [history, setHistory] = useState<ReturnType<typeof exerciseHistory>>(new Map())
   const [allSessions, setAllSessions] = useState<SessionWithLogs[]>([])
   const [justFinished, setJustFinished] = useState(false)
+  const [share, setShare] = useState<ShareRequest | null>(null)
   const [useMockData] = useState(false) // Set to false for production
 
   useEffect(() => {
@@ -444,9 +447,29 @@ export function WorkoutSession() {
           ) : justFinished && session?.trainer_id ? (
             <p className="mb-6 text-xs text-[#64748b]">Your trainer has been told you finished. Their feedback will show here.</p>
           ) : null}
-          <Link to="/app/workouts" className="btn-primary">
-            Done
-          </Link>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() =>
+                setShare(
+                  workoutShare({
+                    title: session?.title || 'Workout',
+                    when: session?.completed_at || Date.now(),
+                    sets: doneSets.length,
+                    volume: Math.round(volume),
+                    streak,
+                    prs: personalBests.length,
+                  }),
+                )
+              }
+              className="btn-secondary py-3"
+            >
+              <Share2 className="size-4" />Share workout
+            </button>
+            <Link to="/app" className="btn-primary py-3">
+              Done
+            </Link>
+          </div>
+          <ShareModal request={share} onClose={() => setShare(null)} />
         </div>
       </div>
     )

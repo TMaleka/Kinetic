@@ -149,3 +149,15 @@ export async function syncCheckinWeight(checkin: WeeklyCheckin, previousWeight: 
 }
 
 const CHECKIN_NOTE = 'From weekly check-in'
+
+/** Scores that moved by 2 or more in the wrong direction since the previous check-in. */
+export function checkinTrendFlags(current: CheckinScores, previous: CheckinScores | undefined): string[] {
+  if (!previous) return []
+  const flags: string[] = []
+  for (const q of CHECKIN_QUESTIONS) {
+    const diff = current[q.key] - previous[q.key]
+    const worse = q.highIsBad ? diff : -diff
+    if (worse >= 2) flags.push(`${q.key === 'training' ? 'Training' : q.label} ${q.highIsBad ? 'up' : 'down'} ${previous[q.key]}→${current[q.key]}`)
+  }
+  return flags
+}

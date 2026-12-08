@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MessageCircle, ClipboardCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { createNotification } from '../lib/notifications'
-import { checkinFlags, fetchCheckins, formatWeek, replyToCheckin, weekStartISO, type WeeklyCheckin } from '../lib/checkins'
+import { CHECKIN_QUESTIONS, checkinFlags, checkinTrendFlags, fetchCheckins, formatWeek, replyToCheckin, weekStartISO, type WeeklyCheckin } from '../lib/checkins'
 import { nudgeMessage, whatsappLink } from '../lib/reminders'
 import { CheckinScoreChips } from '../pages/client/ClientCheckin'
 
@@ -67,8 +67,9 @@ export function TrainerCheckins({ clientId, clientName, clientPhone }: { clientI
         </div>
       ) : (
         <div className="mt-6 space-y-3">
-          {checkins.map((c) => {
-            const flags = checkinFlags(c)
+          {checkins.map((c, i) => {
+            const prev = checkins[i + 1]
+            const flags = [...checkinFlags(c), ...checkinTrendFlags(c, prev)]
             return (
               <div key={c.id} className={`rounded-xl border p-4 ${flags.length ? 'border-[#f7c3c9]' : 'border-[#e3eff6]'}`}>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -78,7 +79,7 @@ export function TrainerCheckins({ clientId, clientName, clientPhone }: { clientI
                   ))}
                   {c.body_weight != null && <span className="text-[11px] text-[#64748b]">· {c.body_weight} kg</span>}
                 </div>
-                <CheckinScoreChips checkin={c} />
+                {i === 0 && prev ? <CheckinComparison current={c} previous={prev} /> : <CheckinScoreChips checkin={c} />}
                 {c.wins && <p className="mt-3 text-sm text-[#334155]"><b>Wins:</b> {c.wins}</p>}
                 {c.struggles && <p className="mt-1 text-sm text-[#334155]"><b>Struggles:</b> {c.struggles}</p>}
                 {c.trainer_reply ? (
@@ -104,5 +105,39 @@ export function TrainerCheckins({ clientId, clientName, clientPhone }: { clientI
         </div>
       )}
     </section>
+  )
+}
+
+function CheckinComparison({ current, previous }: { current: WeeklyCheckin; previous: WeeklyCheckin }) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-left text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8]">
+          <th className="pb-1 font-semibold">Area</th>
+          <th className="pb-1 text-center font-semibold">{formatWeek(previous.week_start).replace(/^Week of /, '')}</th>
+          <th className="pb-1 text-center font-semibold">{formatWeek(current.week_start).replace(/^Week of /, "")}</th>
+          <th className="pb-1 text-right font-semibold">Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {CHECKIN_QUESTIONS.map((q) => {
+          const diff = current[q.key] - previous[q.key]
+          const better = q.highIsBad ? -diff : diff
+          const tone = better <= -2 ? 'bg-[#fde3e6] text-[#f3263a]' : better < 0 ? 'text-[#b5172a]' : better > 0 ? 'text-[#075a38]' : 'text-[#94a3b8]'
+          return (
+            <tr key={q.key} className="border-t border-[#eef4f8]">
+              <td className="py-1.5 font-semibold text-[#0f2a3a]">{q.key === 'training' ? 'Training' : q.label}</td>
+              <td className="py-1.5 text-center text-[#64748b]">{previous[q.key]}/5</td>
+              <td className="py-1.5 text-center font-semibold text-[#0f2a3a]">{current[q.key]}/5</td>
+              <td className="py-1.5 text-right">
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>
+                  {diff === 0 ? 'Same' : `${diff > 0 ? '↑' : '↓'} ${Math.abs(diff)}${better < 0 ? ' worse' : ' better'}`}
+                </span>
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
   )
 }

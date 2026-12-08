@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { addDays, parseLocalDate, toLocalISO, todayISO } from './queries'
 import { exerciseHistory, formatSet, setBeats, topSet, weekStart, type SessionWithLogs } from './progress'
 import { createNotification } from './notifications'
+import type { DayMark } from './shareCard'
 
 export type WeekPB = { name: string; set: string }
 
@@ -108,4 +109,23 @@ export async function ensureWeeklySummaryNotification(userId: string, week: stri
     .limit(1)
   if (data?.length) return
   await createNotification(userId, 'weekly_summary', title, message, { week_start: week })
+}
+
+export type { DayMark }
+
+/** One mark per day, Monday to Sunday, for the week starting `start`. */
+export function weekDays(sessions: { status: string; scheduled_date: string }[], start: string): { date: string; mark: DayMark }[] {
+  const today = todayISO()
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = toLocalISO(addDays(parseLocalDate(start), i))
+    const day = sessions.filter((s) => s.scheduled_date === date)
+    const mark: DayMark = !day.length
+      ? 'rest'
+      : day.some((s) => s.status === 'completed')
+        ? 'done'
+        : date < today
+          ? 'missed'
+          : 'planned'
+    return { date, mark }
+  })
 }
