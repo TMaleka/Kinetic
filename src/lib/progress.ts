@@ -272,7 +272,8 @@ export function personalRecords(sessions: SessionWithLogs[]): PersonalRecord[] {
       }
     }
   }
-  return out.sort((a, b) => b.date.localeCompare(a.date))
+  // Reverse first so same-day records keep the later one on top after the stable sort.
+  return out.reverse().sort((a, b) => b.date.localeCompare(a.date))
 }
 
 /** "+16.7%" for a heavier lift, "+2 reps" for more reps at the same weight. */
