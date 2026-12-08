@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Calendar, Check, ClipboardCheck, Download, Dumbbell, Flame, Play, Share2, Target, TrendingUp, Trophy } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Calendar, Check, ChevronRight, Dumbbell, Flame, MessageCircle, Play, Share2, Target, Trophy } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
-import { Modal, Spinner } from '../../components/ui'
-import { HomeCarousel, Ring, Slide } from '../../components/HomeCarousel'
-import { todayISO, computeStreak, formatDate } from '../../lib/queries'
+import { Spinner } from '../../components/ui'
+import { ShareModal, type ShareRequest } from '../../components/ShareModal'
+import { todayISO, computeStreak, formatDate, formatRelative } from '../../lib/queries'
 import { fetchCheckins, weekStartISO, type WeeklyCheckin } from '../../lib/checkins'
 import { ensureClientReminders } from '../../lib/reminders'
 import { sendClientWeeklyRecap } from '../../components/WeeklySummary'
-import { exerciseHistory, fetchSessionsWithLogs, formatKg, setBeats, topSet, type SessionWithLogs } from '../../lib/progress'
+import { exerciseHistory, fetchSessionsWithLogs, formatKg, formatSet, personalRecords, recordGain, setBeats, topSet, type PersonalRecord, type SessionWithLogs } from '../../lib/progress'
+import { summarizeWeek, thisWeekStart, weekDays, weekRangeLabel, type DayMark, type WeekSummary } from '../../lib/weeklySummary'
 import { fetchGoalProgress, headlineMetric } from '../../lib/goalProgress'
 import { intakeFromGoalRow, goalLabel, type IntakeDetails } from '../../lib/intake'
 import type { MetricDef } from '../../lib/goalMetrics'
-import { downloadImage, renderShareCard, shareImage, type ShareCardData } from '../../lib/shareCard'
+import { pbShare, weekShare, workoutShare } from '../../lib/shareCard'
 
 type Headline = { def: MetricDef; latest?: number; pct: number | null; count: number } | null
+
+type CoachNote = { text: string; at: string; to: string; about: string }
 
 type HomeData = {
   today: SessionWithLogs | null
@@ -27,9 +30,13 @@ type HomeData = {
   prs: number
   hasTrainer: boolean
   checkin: WeeklyCheckin | null | undefined
+  week: WeekSummary
+  days: { date: string; mark: DayMark }[]
+  record: PersonalRecord | null
   goal: any
   details: Partial<IntakeDetails> | null
   headline: Headline
+  note: CoachNote | null
 }
 
 function sessionStats(s: SessionWithLogs, all: SessionWithLogs[]) {
@@ -55,226 +62,339 @@ function sessionStats(s: SessionWithLogs, all: SessionWithLogs[]) {
   return { sets, volume: Math.round(volume), prs }
 }
 
-function TodaySlide({ d, onShare }: { d: HomeData; onShare: () => void }) {
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="border-b border-[#e3eff6] py-5 last:border-0">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#64748b]">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function SectionLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="flex items-center gap-0.5 text-xs font-semibold text-[#1787c4] hover:underline">
+      {children}<ChevronRight className="size-3.5" />
+    </Link>
+  )
+}
+
+function ShareButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button onClick={onClick} className="flex items-center gap-1.5 rounded-full bg-[#fde3e6] px-3 py-1.5 text-xs font-semibold text-[#d01a2d] hover:bg-[#fbd0d5]">
+      <Share2 className="size-3.5" />{label}
+    </button>
+  )
+}
+
+function TodayHero({ d, onShare }: { d: HomeData; onShare: () => void }) {
   const navigate = useNavigate()
   const s = d.today
   const done = s?.status === 'completed'
   const started = !!s?.session_logs?.some((l) => l.completed)
-  const dateLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' })
+  const dateLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <Slide bleed className="relative overflow-hidden bg-gradient-to-br from-[#0f2a3a] via-[#0b4a43] to-[#075a38] text-white">
+    <section className="relative overflow-hidden bg-gradient-to-br from-[#0f2a3a] via-[#0b4a43] to-[#075a38] px-5 pb-6 pt-5 text-white sm:px-8">
       <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-[#28a9e8]/30 blur-2xl" />
       <div className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-[#f3263a]/20 blur-2xl" />
-      <div className="relative flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#68d6e8]">Today · {dateLabel}</p>
-        <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold" aria-label="Current streak">
-          <Flame className="size-4 text-[#ff8a3d]" />
-          {d.streak}-day streak
-        </span>
-      </div>
+      <div className="relative mx-auto max-w-xl">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#68d6e8]">{dateLabel}</p>
+          {d.streak > 0 && (
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-semibold" aria-label="Current streak">
+              <Flame className="size-3.5 text-[#ff8a3d]" />{d.streak}-day streak
+            </span>
+          )}
+        </div>
 
-      <div className="relative flex flex-1 flex-col items-center justify-center py-6 text-center">
         {s && done ? (
-          <>
-            <div className="grid size-28 place-items-center rounded-full bg-[#68d6e8]/20 animate-pop">
-              <div className="grid size-20 place-items-center rounded-full bg-[#68d6e8] text-[#0f2a3a]">
-                <Check className="size-11" strokeWidth={3} />
+          <div className="mt-4">
+            <div className="flex items-center gap-4">
+              <div className="grid size-14 shrink-0 place-items-center rounded-full bg-[#68d6e8] text-[#0f2a3a] animate-pop">
+                <Check className="size-8" strokeWidth={3} />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-2xl font-bold tracking-tight">Workout completed</p>
+                <p className="truncate text-sm text-white/75">{s.title}</p>
               </div>
             </div>
-            <p className="mt-5 font-display text-3xl font-bold tracking-tight">Workout complete</p>
-            <p className="mt-1 text-sm text-white/75">{s.title}</p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs font-semibold">
-              <span className="rounded-full bg-white/10 px-3 py-1.5">{d.sets} sets</span>
-              {d.volume > 0 && <span className="rounded-full bg-white/10 px-3 py-1.5">{formatKg(d.volume)} kg lifted</span>}
-              {d.prs > 0 && <span className="flex items-center gap-1 rounded-full bg-[#f3263a] px-3 py-1.5"><Trophy className="size-3.5" />{d.prs} new PB{d.prs === 1 ? '' : 's'}</span>}
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-white/10 py-2.5"><p className="font-display text-xl font-bold">{d.sets}</p><p className="text-[10px] uppercase tracking-wider text-white/70">Sets</p></div>
+              <div className="rounded-xl bg-white/10 py-2.5"><p className="font-display text-xl font-bold">{d.volume > 0 ? formatKg(d.volume) : '—'}</p><p className="text-[10px] uppercase tracking-wider text-white/70">Kg lifted</p></div>
+              <div className={`rounded-xl py-2.5 ${d.prs > 0 ? 'bg-[#f3263a]' : 'bg-white/10'}`}><p className="font-display text-xl font-bold">{d.prs}</p><p className="text-[10px] uppercase tracking-wider text-white/80">New PBs</p></div>
             </div>
-          </>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button onClick={onShare} className="flex items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-3.5 text-sm font-bold text-white hover:bg-[#d01a2d]">
+                <Share2 className="size-4" />Share workout
+              </button>
+              <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="rounded-2xl bg-white/10 py-3.5 text-sm font-semibold text-white hover:bg-white/20">
+                View workout
+              </button>
+            </div>
+          </div>
         ) : s ? (
-          <>
-            <div className="grid size-20 place-items-center rounded-3xl bg-white/10">
-              <Dumbbell className="size-9 text-[#68d6e8]" />
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-[.14em] text-white/60">Today's plan</p>
+            <div className="mt-1 flex items-center gap-3">
+              <Dumbbell className="size-7 shrink-0 text-[#68d6e8]" />
+              <p className="font-display text-2xl font-bold leading-tight tracking-tight">{s.title}</p>
             </div>
-            <p className="mt-5 text-xs font-semibold uppercase tracking-[.14em] text-white/60">Planned workout</p>
-            <p className="mt-1 font-display text-3xl font-bold tracking-tight">{s.title}</p>
-            {d.exerciseCount > 0 && <p className="mt-2 text-sm text-white/75">{d.exerciseCount} exercise{d.exerciseCount === 1 ? '' : 's'}</p>}
-            <p className="mt-4 text-sm text-white/75">{d.streak > 0 ? `Keep your ${d.streak}-day streak going.` : 'Start a streak today.'}</p>
-          </>
+            <p className="mt-1 text-sm text-white/75">
+              {d.exerciseCount > 0 ? `${plural(d.exerciseCount, 'exercise')} · ` : ''}
+              {started ? 'In progress' : 'Not started'}
+            </p>
+            <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-3.5 text-base font-bold text-white shadow-lg shadow-[#f3263a]/30 hover:bg-[#d01a2d]">
+              <Play className="size-5" fill="currentColor" />{started ? 'Continue workout' : 'Start workout'}
+            </button>
+          </div>
         ) : (
-          <>
-            <div className="grid size-20 place-items-center rounded-3xl bg-white/10">
-              <Calendar className="size-9 text-[#68d6e8]" />
+          <div className="mt-4">
+            <div className="flex items-center gap-3">
+              <Calendar className="size-7 shrink-0 text-[#68d6e8]" />
+              <p className="font-display text-2xl font-bold tracking-tight">Rest day</p>
             </div>
-            <p className="mt-5 font-display text-3xl font-bold tracking-tight">Rest day</p>
-            <p className="mt-2 max-w-xs text-sm text-white/75">
+            <p className="mt-1 text-sm text-white/75">
               {d.next
                 ? `Next up: ${d.next.title}, ${formatDate(d.next.scheduled_date)}.`
                 : d.hasTrainer
-                  ? "Your workouts appear here once your trainer assigns a plan."
+                  ? 'Your workouts appear here once your trainer assigns a plan.'
                   : 'Connect with a trainer to get your workouts.'}
             </p>
-          </>
-        )}
-      </div>
-
-      <div className="relative space-y-3">
-        {s && done ? (
-          <div className="grid grid-cols-2 gap-3">
-            <button onClick={onShare} className="flex items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-4 text-sm font-bold text-white hover:bg-[#d01a2d]">
-              <Share2 className="size-4" />Share
-            </button>
-            <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="rounded-2xl bg-white/10 py-4 text-sm font-semibold text-white hover:bg-white/20">
-              View workout
-            </button>
+            {d.hasTrainer ? (
+              <button onClick={() => navigate('/app/workouts')} className="mt-4 w-full rounded-2xl bg-white/10 py-3.5 text-sm font-semibold text-white hover:bg-white/20">
+                See my schedule
+              </button>
+            ) : (
+              <button onClick={() => navigate('/app/profile')} className="mt-4 w-full rounded-2xl bg-[#f3263a] py-3.5 text-sm font-bold text-white hover:bg-[#d01a2d]">
+                View invitations
+              </button>
+            )}
           </div>
-        ) : s ? (
-          <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-4 text-base font-bold text-white shadow-lg shadow-[#f3263a]/30 hover:bg-[#d01a2d]">
-            <Play className="size-5" fill="currentColor" />{started ? 'Continue' : 'Start now'}
-          </button>
-        ) : d.hasTrainer ? (
-          <button onClick={() => navigate('/app/workouts')} className="w-full rounded-2xl bg-white/10 py-4 text-sm font-semibold text-white hover:bg-white/20">
-            See my schedule
-          </button>
-        ) : (
-          <button onClick={() => navigate('/app/profile')} className="w-full rounded-2xl bg-[#f3263a] py-4 text-sm font-bold text-white hover:bg-[#d01a2d]">
-            View invitations
-          </button>
-        )}
-        {d.checkin === null && d.hasTrainer && (
-          <button onClick={() => navigate('/app/checkin')} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/20 py-3 text-xs font-semibold text-white/90 hover:bg-white/10">
-            <ClipboardCheck className="size-4" />Weekly check-in is due
-          </button>
         )}
       </div>
-    </Slide>
+    </section>
   )
 }
 
-function ProgressSlide({ d }: { d: HomeData }) {
+function YourDay({ d }: { d: HomeData }) {
+  const s = d.today
+  const items: { label: string; status: string; done: boolean; to: string }[] = []
+  if (s) {
+    const done = s.status === 'completed'
+    const started = !!s.session_logs?.some((l) => l.completed)
+    items.push({ label: 'Workout', status: done ? 'Done' : started ? 'In progress' : 'Not started', done, to: `/app/workouts/${s.id}` })
+  }
+  if (d.hasTrainer && d.checkin !== undefined) {
+    items.push({ label: 'Weekly check-in', status: d.checkin ? 'Done this week' : 'Due', done: !!d.checkin, to: '/app/checkin' })
+  }
+  if (!items.length) return null
+  const doneCount = items.filter((i) => i.done).length
+
+  return (
+    <Section title="Your day" action={<span className="text-xs font-semibold text-[#075a38]">{doneCount} of {items.length} done</span>}>
+      <ul className="space-y-1">
+        {items.map((i) => (
+          <li key={i.label}>
+            <Link to={i.to} className="flex items-center gap-3 rounded-xl px-1 py-1.5 hover:bg-[#f7fbfd]">
+              <span className={`grid size-6 shrink-0 place-items-center rounded-full ${i.done ? 'bg-[#075a38] text-white' : 'border-2 border-[#cfe0ea]'}`}>
+                {i.done && <Check className="size-3.5" strokeWidth={3} />}
+              </span>
+              <span className="flex-1 text-sm font-semibold text-[#0f2a3a]">{i.label}</span>
+              <span className={`text-xs font-semibold ${i.done ? 'text-[#075a38]' : i.status === 'Due' ? 'text-[#f3263a]' : 'text-[#64748b]'}`}>{i.status}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
+const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+const DAY_STYLE: Record<DayMark, string> = {
+  done: 'bg-[#28A9E8] text-white',
+  missed: 'border-2 border-[#f3263a]/50 text-[#f3263a]',
+  planned: 'border-2 border-[#cfe0ea] text-[#64748b]',
+  rest: 'bg-[#f1f5f9] text-[#cbd5e1]',
+}
+
+function ThisWeek({ d, onShare }: { d: HomeData; onShare: () => void }) {
+  const w = d.week
+  if (w.scheduled === 0 && w.done === 0) return null
+  const missed = w.due - w.done
+  const remaining = w.scheduled - w.due
+  const today = todayISO()
+  const line =
+    remaining > 0
+      ? `${plural(remaining, 'planned workout')} to go${missed > 0 ? ` · ${missed} missed` : ''}.`
+      : missed > 0
+        ? `${missed} missed this week.`
+        : 'Every planned workout done this week.'
+
+  return (
+    <Section title="This week" action={w.done > 0 ? <ShareButton onClick={onShare} label="Share my week" /> : <SectionLink to="/app/progress">Details</SectionLink>}>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <p className="font-display text-3xl font-bold text-[#0f2a3a]">
+            {w.done} <span className="text-lg text-[#94a3b8]">/ {w.scheduled}</span>
+          </p>
+          <p className="text-xs text-[#64748b]">workouts completed</p>
+        </div>
+        {w.percent !== null && (
+          <div className="text-right">
+            <p className="font-display text-3xl font-bold text-[#1787c4]">{w.percent}%</p>
+            <p className="text-xs text-[#64748b]">consistency{remaining > 0 ? ' so far' : ''}</p>
+          </div>
+        )}
+      </div>
+      <div className="mt-4 flex justify-between gap-1">
+        {d.days.map((day, i) => (
+          <div key={day.date} className="flex flex-col items-center gap-1">
+            <span className={`grid size-8 place-items-center rounded-full text-[11px] font-bold ${DAY_STYLE[day.mark]} ${day.date === today ? 'ring-2 ring-[#0f2a3a] ring-offset-2' : ''}`}>
+              {day.mark === 'done' ? <Check className="size-4" strokeWidth={3} /> : DAY_LETTERS[i]}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-[#64748b]">{line}</p>
+    </Section>
+  )
+}
+
+function LatestAchievement({ d, onShare }: { d: HomeData; onShare: () => void }) {
+  const r = d.record
+  if (!r) return null
+  return (
+    <Section title="Latest achievement" action={<ShareButton onClick={onShare} label="Share" />}>
+      <div className="flex items-center gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-[#fde3e6] text-[#f3263a]"><Trophy className="size-5" /></div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-[#f3263a]">New personal best · {formatRelative(`${r.date}T12:00:00`)}</p>
+          <p className="truncate font-display text-lg font-semibold text-[#0f2a3a]">{r.name}</p>
+          <p className="text-sm text-[#0f2a3a]"><b>{formatSet(r.set)}</b> <span className="text-xs text-[#64748b]">· up from {formatSet(r.previous)}</span></p>
+        </div>
+        <span className="shrink-0 rounded-full bg-[#d6f0e3] px-2.5 py-1 text-xs font-bold text-[#075a38]">{recordGain(r)}</span>
+      </div>
+    </Section>
+  )
+}
+
+function YourGoal({ d }: { d: HomeData }) {
   const navigate = useNavigate()
+  const goal = d.goal
+  if (!goal) {
+    return (
+      <Section title="Your goal">
+        <p className="text-sm text-[#64748b]">Set one main goal with a target and a deadline. Your trainer will plan around it.</p>
+        <button onClick={() => navigate('/app/goals/edit')} className="btn-primary mt-3 w-full py-3">Set my goal</button>
+      </Section>
+    )
+  }
   const h = d.headline
   const unit = h?.def.unit || ''
   const fmt = (v: number) => `${formatKg(v)}${unit.startsWith('/') ? unit : ` ${unit}`}`
-  const toGo = h && h.latest !== undefined && h.def.target !== undefined ? Math.abs(h.def.target - h.latest) : null
-  const reached =
-    !!h && h.latest !== undefined && h.def.target !== undefined && (h.def.lowerIsBetter ? h.latest <= h.def.target : h.latest >= h.def.target)
+  const reached = !!h && h.latest !== undefined && h.def.target !== undefined && (h.def.lowerIsBetter ? h.latest <= h.def.target : h.latest >= h.def.target)
+  const toGo = h && h.latest !== undefined && h.def.target !== undefined && !reached ? Math.abs(h.def.target - h.latest) : null
+  const deadline = d.details?.targetDate || goal.target_date
+  const daysLeft = deadline ? Math.ceil((new Date(deadline).getTime() - Date.now()) / 86400000) : null
+  const cells = [
+    h?.def.baseline !== undefined && { label: 'Start', value: fmt(h.def.baseline) },
+    h?.latest !== undefined && { label: 'Now', value: fmt(h.latest) },
+    h?.def.target !== undefined && { label: 'Target', value: fmt(h.def.target) },
+    toGo !== null && { label: 'To go', value: fmt(toGo) },
+  ].filter(Boolean) as { label: string; value: string }[]
 
   return (
-    <Slide bleed className="bg-white">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#1787c4]">Progress</p>
-        <TrendingUp className="size-5 text-[#28a9e8]" />
+    <Section title="Your goal" action={<SectionLink to="/app/goals">View goal</SectionLink>}>
+      <div className="flex items-start gap-3">
+        <Target className="mt-0.5 size-5 shrink-0 text-[#28A9E8]" />
+        <div className="min-w-0">
+          <p className="font-display text-lg font-semibold leading-snug text-[#0f2a3a]">{goal.goal}</p>
+          <p className="text-xs text-[#64748b]">
+            {[d.details?.primaryGoal && goalLabel(d.details.primaryGoal), h?.def.label, daysLeft !== null && (daysLeft >= 0 ? `${plural(daysLeft, 'day')} to go` : 'Past the deadline')]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
       </div>
-      <p className="mt-2 font-display text-2xl font-semibold text-[#0f2a3a]">{h ? h.def.label : 'Your progress'}</p>
-
-      <div className="flex flex-1 flex-col items-center justify-center py-4">
-        <div className="relative">
-          <Ring pct={h?.pct ?? 0} />
-          <div className="absolute inset-0 grid place-items-center text-center">
-            <div>
-              <p className="font-display text-4xl font-bold text-[#0f2a3a]">{h?.pct !== null && h?.pct !== undefined ? `${h.pct}%` : '—'}</p>
-              <p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#64748b]">of the way</p>
+      {cells.length > 0 && (
+        <div className="mt-3 grid gap-2 text-center" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+          {cells.map((c) => (
+            <div key={c.label} className={`rounded-xl py-2 ${c.label === 'Now' ? 'bg-[#e0f3fc]' : c.label === 'Target' ? 'bg-[#d6f0e3]' : 'bg-[#f7fbfd]'}`}>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">{c.label}</p>
+              <p className="text-sm font-bold text-[#0f2a3a]">{c.value}</p>
             </div>
-          </div>
+          ))}
         </div>
-        <p className="mt-5 text-center font-display text-xl font-semibold text-[#0f2a3a]">
-          {!h || h.count === 0
-            ? 'No readings yet'
-            : reached
-              ? 'Target reached!'
-              : toGo !== null
-                ? `${fmt(toGo)} to go`
-                : `Now ${fmt(h.latest!)}`}
-        </p>
-        <div className="mt-3 flex gap-2 text-xs">
-          {h?.def.baseline !== undefined && <span className="rounded-full bg-[#eef7fc] px-3 py-1 text-[#475569]">Start {fmt(h.def.baseline)}</span>}
-          {h?.latest !== undefined && <span className="rounded-full bg-[#e0f3fc] px-3 py-1 font-semibold text-[#1787c4]">Now {fmt(h.latest)}</span>}
-          {h?.def.target !== undefined && <span className="rounded-full bg-[#d6f0e3] px-3 py-1 font-semibold text-[#075a38]">Target {fmt(h.def.target)}</span>}
+      )}
+      {reached ? (
+        <p className="mt-3 text-sm font-semibold text-[#075a38]">Target reached. Talk to your trainer about what's next.</p>
+      ) : h?.pct !== null && h?.pct !== undefined ? (
+        <div className="mt-3">
+          <div className="h-2 rounded-full bg-[#e0f3fc]"><div className="h-2 rounded-full bg-gradient-to-r from-[#28a9e8] to-[#075a38]" style={{ width: `${h.pct}%` }} /></div>
+          <p className="mt-1 text-xs text-[#64748b]">{h.pct}% of the way there</p>
         </div>
-        {h && h.count === 0 && <p className="mt-3 max-w-xs text-center text-xs text-[#64748b]">Log your first reading to see how far you are from your goal.</p>}
-        {h && h.count > 0 && h.def.target === undefined && <p className="mt-3 max-w-xs text-center text-xs text-[#64748b]">Add a target to your goal to see how far you have to go.</p>}
-      </div>
-
-      <div className="space-y-2">
-        <button onClick={() => navigate(h ? `/app/progress?log=${encodeURIComponent(h.def.key)}` : '/app/progress')} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-4 text-base font-bold text-white hover:bg-[#d01a2d]">
-          Log progress
-        </button>
-        <button onClick={() => navigate('/app/progress')} className="w-full py-2 text-xs font-semibold text-[#1787c4]">See all progress</button>
-      </div>
-    </Slide>
+      ) : h && h.count === 0 ? (
+        <p className="mt-3 text-xs text-[#64748b]">Log your first reading to see how far you are from your goal.</p>
+      ) : null}
+      <button onClick={() => navigate(h ? `/app/progress?log=${encodeURIComponent(h.def.key)}` : '/app/progress')} className="btn-secondary mt-3 w-full py-2.5">
+        Log progress
+      </button>
+    </Section>
   )
 }
 
-function GoalSlide({ d }: { d: HomeData }) {
-  const navigate = useNavigate()
-  const goal = d.goal
-  const deadline = d.details?.targetDate || goal?.target_date
-  const daysLeft = deadline ? Math.ceil((new Date(deadline).getTime() - Date.now()) / 86400000) : null
-  const why = d.details?.motivation?.trim() || d.details?.successMeasure?.trim()
-
+function CoachsNote({ d }: { d: HomeData }) {
+  if (!d.hasTrainer) return null
+  const n = d.note
   return (
-    <Slide bleed className="relative overflow-hidden bg-gradient-to-br from-[#28a9e8] via-[#1787c4] to-[#0f2a3a] text-white">
-      <div className="pointer-events-none absolute -right-10 top-10 size-48 rounded-full bg-[#68d6e8]/40 blur-2xl" />
-      <div className="relative flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-[.14em] text-white/80">My goal</p>
-        <Target className="size-5 text-white/80" />
-      </div>
-      {goal ? (
-        <>
-          <div className="relative flex flex-1 flex-col justify-center py-6">
-            {d.details?.primaryGoal && <p className="text-sm font-semibold text-[#d4f4f9]">{goalLabel(d.details.primaryGoal)}</p>}
-            <p className="mt-1 font-display text-3xl font-bold leading-tight tracking-tight">{goal.goal}</p>
-            {daysLeft !== null && (
-              <div className="mt-6 flex items-baseline gap-2">
-                <span className="font-display text-6xl font-bold">{Math.abs(daysLeft)}</span>
-                <span className="text-sm font-semibold text-white/80">{daysLeft >= 0 ? (daysLeft === 1 ? 'day to go' : 'days to go') : 'days past your deadline'}</span>
-              </div>
-            )}
-            {d.headline?.pct !== null && d.headline?.pct !== undefined && (
-              <div className="mt-5">
-                <div className="h-2 rounded-full bg-white/20"><div className="h-2 rounded-full bg-white" style={{ width: `${d.headline.pct}%` }} /></div>
-                <p className="mt-1.5 text-xs font-semibold text-white/85">{d.headline.pct}% of the way there</p>
-              </div>
-            )}
-            {why && (
-              <blockquote className="mt-6 rounded-2xl bg-white/10 p-4 text-sm italic leading-relaxed">
-                <span className="mb-1 block text-[10px] font-semibold uppercase not-italic tracking-[.14em] text-white/70">Your why</span>
-                “{why}”
-              </blockquote>
-            )}
-          </div>
-          <button onClick={() => navigate('/app/goals')} className="relative w-full rounded-2xl bg-white py-4 text-base font-bold text-[#0f2a3a] hover:bg-[#eef7fc]">
-            View full goal
-          </button>
-        </>
+    <Section title="Coach's note">
+      {n ? (
+        <Link to={n.to} className="block rounded-xl bg-[#eef7fc] p-4 hover:bg-[#e0f3fc]">
+          <MessageCircle className="mb-2 size-4 text-[#1787c4]" />
+          <p className="line-clamp-4 whitespace-pre-line text-sm text-[#0f2a3a]">“{n.text}”</p>
+          <p className="mt-2 text-xs text-[#64748b]">On {n.about} · {formatRelative(n.at)}</p>
+        </Link>
       ) : (
-        <>
-          <div className="relative flex flex-1 flex-col justify-center py-6">
-            <p className="font-display text-3xl font-bold leading-tight">What are you working towards?</p>
-            <p className="mt-3 text-sm text-white/80">Set one main goal with a target and a deadline. Your trainer will plan around it.</p>
-          </div>
-          <button onClick={() => navigate('/app/goals/edit')} className="relative w-full rounded-2xl bg-white py-4 text-base font-bold text-[#0f2a3a] hover:bg-[#eef7fc]">
-            Set my goal
-          </button>
-        </>
+        <p className="text-sm text-[#64748b]">Feedback from your trainer on your workouts and check-ins will show here.</p>
       )}
-    </Slide>
+    </Section>
   )
+}
+
+async function fetchCoachNote(clientId: string, checkins: WeeklyCheckin[] | null): Promise<CoachNote | null> {
+  const { data, error } = await supabase
+    .from('workout_sessions')
+    .select('id, title, trainer_feedback, feedback_at')
+    .eq('client_id', clientId)
+    .not('trainer_feedback', 'is', null)
+    .order('feedback_at', { ascending: false })
+    .limit(1)
+  if (error) console.error('Workout feedback unavailable:', error)
+  const fb = !error && data?.[0]?.trainer_feedback ? data[0] : null
+  const reply = (checkins || [])
+    .filter((c) => c.trainer_reply && c.replied_at)
+    .sort((a, b) => b.replied_at!.localeCompare(a.replied_at!))[0]
+  const notes: CoachNote[] = []
+  if (fb) notes.push({ text: fb.trainer_feedback, at: fb.feedback_at, to: `/app/workouts/${fb.id}`, about: fb.title })
+  if (reply) notes.push({ text: reply.trainer_reply!, at: reply.replied_at!, to: '/app/checkin', about: 'your check-in' })
+  return notes.sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0] || null
 }
 
 export function ClientDashboard() {
   const { profile } = useAuth()
   const [data, setData] = useState<HomeData | null>(null)
   const [error, setError] = useState('')
-  const [share, setShare] = useState<{ blob: Blob; url: string } | null>(null)
-  const [sharing, setSharing] = useState(false)
-  const [shareMsg, setShareMsg] = useState('')
+  const [share, setShare] = useState<ShareRequest | null>(null)
 
   useEffect(() => {
     if (profile) load()
   }, [profile])
-
-  useEffect(() => () => { if (share) URL.revokeObjectURL(share.url) }, [share])
 
   const load = async () => {
     if (!profile) return
@@ -315,17 +435,25 @@ export function ClientDashboard() {
       }
 
       const weekStart = weekStartISO()
+      let checkins: WeeklyCheckin[] | null = null
       let checkin: WeeklyCheckin | null | undefined
       try {
-        const res = await fetchCheckins([profile.id], 1)
-        checkin = res === null ? undefined : res.find((r) => r.week_start === weekStart) ?? null
+        checkins = await fetchCheckins([profile.id], 6)
+        checkin = checkins === null ? undefined : checkins.find((r) => r.week_start === weekStart) ?? null
       } catch (err) {
         console.error(err)
       }
       ensureClientReminders(profile.id, checkin === undefined ? null : weekStart, checkin === undefined ? null : !!checkin).catch((err) =>
         console.error('Reminders failed:', err),
       )
+      const note = await fetchCoachNote(profile.id, checkins).catch((err) => {
+        console.error(err)
+        return null
+      })
 
+      const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+      const record = personalRecords(rows).find((r) => r.date >= monthAgo) || null
+      const thisWeek = thisWeekStart()
       const goal = goalProgress?.active || null
       setData({
         today: todaySession,
@@ -335,40 +463,19 @@ export function ClientDashboard() {
         ...stats,
         hasTrainer: !!links?.length,
         checkin,
+        week: summarizeWeek(rows, thisWeek),
+        days: weekDays(rows, thisWeek),
+        record,
         goal,
         details: goal ? intakeFromGoalRow(goal) : null,
         headline: goalProgress ? headlineMetric(goalProgress.defs, goalProgress.points) : null,
+        note,
       })
     } catch (err) {
       console.error(err)
       setError('Failed to load your home screen. Please try again.')
     }
   }
-
-  const openShare = async () => {
-    if (!data?.today) return
-    setSharing(true)
-    setShareMsg('')
-    try {
-      const card: ShareCardData = {
-        title: data.today.title,
-        dateLabel: new Date(data.today.completed_at || Date.now()).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' }),
-        sets: data.sets,
-        volume: data.volume,
-        streak: data.streak,
-        prs: data.prs,
-      }
-      const blob = await renderShareCard(card)
-      setShare({ blob, url: URL.createObjectURL(blob) })
-    } catch (err) {
-      console.error(err)
-      setShareMsg('Could not create the image.')
-    } finally {
-      setSharing(false)
-    }
-  }
-
-  const filename = `kinetic-workout-${todayISO()}.png`
 
   if (error) {
     return (
@@ -381,43 +488,55 @@ export function ClientDashboard() {
 
   if (!data) return <div className="flex justify-center py-24"><Spinner size={40} /></div>
 
+  const shareWorkout = () =>
+    data.today &&
+    setShare(
+      workoutShare({
+        title: data.today.title,
+        when: data.today.completed_at || Date.now(),
+        sets: data.sets,
+        volume: data.volume,
+        streak: data.streak,
+        prs: data.prs,
+      }),
+    )
+  const shareWeek = () =>
+    setShare(
+      weekShare({
+        rangeLabel: weekRangeLabel(data.week.weekStart),
+        weekStart: data.week.weekStart,
+        done: data.week.done,
+        planned: data.week.scheduled,
+        percent: data.week.percent,
+        days: data.days.map((x) => x.mark),
+        sets: data.week.sets,
+        volume: data.week.volume,
+        prs: data.week.prs.length,
+      }),
+    )
+  const shareRecord = () =>
+    data.record &&
+    setShare(
+      pbShare({
+        exercise: data.record.name,
+        date: data.record.date,
+        now: formatSet(data.record.set),
+        before: formatSet(data.record.previous),
+        gain: recordGain(data.record),
+      }),
+    )
+
   return (
-    <div className="w-full">
-      <HomeCarousel
-        bleed
-        label="Home"
-        slides={[
-          { label: 'Today', node: <TodaySlide d={data} onShare={openShare} /> },
-          { label: 'Progress', node: <ProgressSlide d={data} /> },
-          { label: 'Goal', node: <GoalSlide d={data} /> },
-        ]}
-      />
-
-      {sharing && <div className="fixed inset-0 z-50 grid place-items-center bg-[#0f2a3a]/40"><Spinner size={40} /></div>}
-      {shareMsg && <p className="mt-4 text-center text-xs text-[#f3263a]">{shareMsg}</p>}
-
-      <Modal open={!!share} onClose={() => setShare(null)} title="Share your workout" maxWidth="max-w-sm">
-        {share && (
-          <div className="space-y-4">
-            <img src={share.url} alt="Workout complete wallpaper" className="mx-auto max-h-[55vh] rounded-2xl shadow-lg" />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={async () => {
-                  const res = await shareImage(share.blob, filename, 'Workout done with KineTic. Every workout moves you forward.')
-                  if (res === 'downloaded') setShareMsg('Image saved. Post it from your photos.')
-                  if (res !== 'cancelled') setShare(null)
-                }}
-                className="btn-primary py-3"
-              >
-                <Share2 className="size-4" />Share
-              </button>
-              <button onClick={() => downloadImage(share.blob, filename)} className="btn-secondary py-3">
-                <Download className="size-4" />Save image
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
+    <div className="w-full pb-8">
+      <TodayHero d={data} onShare={shareWorkout} />
+      <div className="mx-auto max-w-xl px-5 sm:px-8">
+        <YourDay d={data} />
+        <ThisWeek d={data} onShare={shareWeek} />
+        <LatestAchievement d={data} onShare={shareRecord} />
+        <YourGoal d={data} />
+        <CoachsNote d={data} />
+      </div>
+      <ShareModal request={share} onClose={() => setShare(null)} />
     </div>
   )
 }

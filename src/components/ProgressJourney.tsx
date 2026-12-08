@@ -173,31 +173,6 @@ export function ProgressJourney({ clientId, viewer }: { clientId: string; viewer
         </p>
       ) : (
         <div className="mt-6 flex flex-col gap-6">
-          {rows.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#dceaf2] text-left text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8]">
-                    <th className="pb-2 pr-3">Measure</th>
-                    <th className="pb-2 pr-3">Start</th>
-                    <th className="pb-2 pr-3">Now</th>
-                    <th className="pb-2 text-right">Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.label} className="border-b border-[#eef4f8] last:border-0">
-                      <td className="py-3 pr-3 font-semibold text-[#0f2a3a]">{r.label}</td>
-                      <td className="whitespace-nowrap py-3 pr-3 text-[#64748b]">{r.start}</td>
-                      <td className="whitespace-nowrap py-3 pr-3 font-semibold text-[#0f2a3a]">{r.now}</td>
-                      <td className={`whitespace-nowrap py-3 text-right text-xs font-semibold ${r.delta?.tone ?? 'text-[#94a3b8]'}`}>{r.delta?.text ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
           {weeks.length > 0 && (
             <div>
               <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8]">Weekly consistency</p>
@@ -218,6 +193,32 @@ export function ProgressJourney({ clientId, viewer }: { clientId: string; viewer
                   )
                 })}
               </div>
+            </div>
+          )}
+
+          {rows.length > 0 && (
+            <div className="overflow-x-auto">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8]">Where you started</p>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[#dceaf2] text-left text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8]">
+                    <th className="pb-2 pr-3">Measure</th>
+                    <th className="pb-2 pr-3">Start</th>
+                    <th className="pb-2 pr-3">Now</th>
+                    <th className="pb-2 text-right">Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.label} className="border-b border-[#eef4f8] last:border-0">
+                      <td className="py-3 pr-3 font-semibold text-[#0f2a3a]">{r.label}</td>
+                      <td className="whitespace-nowrap py-3 pr-3 text-[#64748b]">{r.start}</td>
+                      <td className="whitespace-nowrap py-3 pr-3 font-semibold text-[#0f2a3a]">{r.now}</td>
+                      <td className={`whitespace-nowrap py-3 text-right text-xs font-semibold ${r.delta?.tone ?? 'text-[#94a3b8]'}`}>{r.delta?.text ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 
