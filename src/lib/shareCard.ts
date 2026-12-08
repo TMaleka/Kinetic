@@ -338,7 +338,7 @@ export function weekShare(w: { rangeLabel: string; weekStart: string; done: numb
   return {
     title: 'Share your week',
     filename: `kinetic-week-${w.weekStart}.png`,
-    text: `${w.done} of ${w.planned} workouts done this week with KineTic. Every workout moves you forward.`,
+    text: `${w.done} of ${w.planned} workouts done (${w.rangeLabel}) with KineTic. Every workout moves you forward.`,
     options: [
       ...(w.percent !== null ? [{ key: 'percent', label: 'Consistency' }] : []),
       { key: 'sets', label: 'Sets' },
