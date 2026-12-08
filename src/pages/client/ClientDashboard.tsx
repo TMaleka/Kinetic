@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/ui'
 import { ShareModal, type ShareRequest } from '../../components/ShareModal'
-import { todayISO, computeStreak, formatDate, formatRelative } from '../../lib/queries'
+import { todayISO, computeStreak, formatDate, formatRelative, parseLocalDate } from '../../lib/queries'
 import { fetchCheckins, weekStartISO, type WeeklyCheckin } from '../../lib/checkins'
 import { ensureClientReminders } from '../../lib/reminders'
 import { sendClientWeeklyRecap } from '../../components/WeeklySummary'
@@ -274,7 +274,7 @@ function LatestAchievement({ d, onShare }: { d: HomeData; onShare: () => void })
       <div className="flex items-center gap-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-full bg-[#fde3e6] text-[#f3263a]"><Trophy className="size-5" /></div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-[#f3263a]">New personal best · {formatRelative(`${r.date}T12:00:00`)}</p>
+          <p className="text-xs font-semibold text-[#f3263a]">New personal best · {dayLabel(r.date)}</p>
           <p className="truncate font-display text-lg font-semibold text-[#0f2a3a]">{r.name}</p>
           <p className="text-sm text-[#0f2a3a]"><b>{formatSet(r.set)}</b> <span className="text-xs text-[#64748b]">· up from {formatSet(r.previous)}</span></p>
         </div>
@@ -539,4 +539,9 @@ export function ClientDashboard() {
       <ShareModal request={share} onClose={() => setShare(null)} />
     </div>
   )
+}
+
+function dayLabel(date: string): string {
+  const days = Math.round((parseLocalDate(todayISO()).getTime() - parseLocalDate(date).getTime()) / 86400000)
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 7 ? `${days} days ago` : formatDate(date)
 }
