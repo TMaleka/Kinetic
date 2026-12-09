@@ -339,8 +339,7 @@ export function ClientDetail() {
         ))}
       </div>
 
-      {tab === 'overview' && (
-        <>
+      <div className={tab === 'overview' ? 'space-y-4' : 'hidden'}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Tile
               label="Adherence"
@@ -408,11 +407,9 @@ export function ClientDetail() {
               </div>
             </SectionCard>
           )}
-        </>
-      )}
+      </div>
 
-      {tab === 'progress' && (
-        <>
+      <div className={tab === 'progress' ? 'space-y-4' : 'hidden'}>
           <SectionCard title="Starting point and now" subtitle="Body measurements">
             {bodyMetrics.length ? (
               <div className="grid gap-2 sm:grid-cols-3">
@@ -447,11 +444,9 @@ export function ClientDetail() {
               </div>
             </SectionCard>
           )}
-        </>
-      )}
+      </div>
 
-      {tab === 'training' && (
-        <>
+      <div className={tab === 'training' ? 'space-y-4' : 'hidden'}>
           <SectionCard title="Assigned plans" subtitle={`${completedSessions} workouts completed · ${upcoming.length} upcoming`}>
             {plans.length > 0 ? (
               <div className="space-y-2">
@@ -527,11 +522,12 @@ export function ClientDetail() {
               </div>
             </SectionCard>
           )}
-        </>
-      )}
+      </div>
 
-      {tab === 'checkins' && clientId && (
-        <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} onChange={loadData} />
+      {clientId && (
+        <div className={tab === 'checkins' ? '' : 'hidden'}>
+          <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} onChange={loadData} />
+        </div>
       )}
 
       {/* Add Measurement Modal */}
