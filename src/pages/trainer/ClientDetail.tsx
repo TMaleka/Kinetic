@@ -67,7 +67,11 @@ export function ClientDetail() {
   const [measurementWaist, setMeasurementWaist] = useState('')
 
   useEffect(() => {
-    if (clientId) loadData()
+    if (!clientId) return
+    setLoading(true)
+    setShowAddMeasurement(false)
+    setShowAssignPlan(false)
+    loadData()
   }, [clientId])
 
   const loadData = async () => {
