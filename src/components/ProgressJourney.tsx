@@ -56,7 +56,7 @@ function change(start: number, now: number, unit: string, lowerIsBetter = false)
   }
 }
 
-export function ProgressJourney({ clientId, viewer }: { clientId: string; viewer: 'client' | 'trainer' }) {
+export function ProgressJourney({ clientId, viewer, refreshKey = 0 }: { clientId: string; viewer: 'client' | 'trainer'; refreshKey?: number }) {
   const [sessions, setSessions] = useState<SessionWithLogs[]>([])
   const [measurements, setMeasurements] = useState<Measurement[]>([])
   const [loading, setLoading] = useState(true)
@@ -88,7 +88,7 @@ export function ProgressJourney({ clientId, viewer }: { clientId: string; viewer
     return () => {
       cancelled = true
     }
-  }, [clientId])
+  }, [clientId, refreshKey])
 
   const stats = useMemo(() => exerciseStats(sessions), [sessions])
   const weeks = useMemo(() => weeklyConsistency(sessions), [sessions])
