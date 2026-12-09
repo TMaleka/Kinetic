@@ -158,7 +158,7 @@ export function ClientProgress() {
       .eq('client_id', profile.id)
       .eq('status', 'active')
       .limit(1)
-    if (link?.[0]?.trainer_id) await createNotification(link[0].trainer_id, type, title, message)
+    if (link?.[0]?.trainer_id) await createNotification(link[0].trainer_id, type, title, message, { client_id: profile.id })
   }
 
   const handlePhotoSelected = (file: File | null) => {

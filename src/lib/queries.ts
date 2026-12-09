@@ -419,11 +419,17 @@ export function effectiveStatus(session: { status: string; scheduled_date: strin
   return session.status as SessionStatus
 }
 
-export function adherencePercent(sessions: { status: string; scheduled_date: string }[]): number {
-  const due = sessions.filter((s) => s.scheduled_date <= todayISO())
-  if (due.length === 0) return 0
+/** A workout counts towards adherence once its day has passed, or as soon as it's completed. */
+export function isDue(session: { status: string; scheduled_date: string }, today = todayISO()): boolean {
+  return session.scheduled_date < today || (session.scheduled_date <= today && session.status === 'completed')
+}
+
+/** Completed ÷ due scheduled workouts between `from` and today. Future and today's unfinished workouts aren't due yet. */
+export function adherence(sessions: { status: string; scheduled_date: string }[], from?: string) {
+  const today = todayISO()
+  const due = sessions.filter((s) => (!from || s.scheduled_date >= from) && isDue(s, today))
   const done = due.filter((s) => s.status === 'completed').length
-  return Math.round((done / due.length) * 100)
+  return { done, due: due.length, percent: due.length ? Math.round((done / due.length) * 100) : null }
 }
 
 // Consecutive days (ending today or yesterday) with at least one completed session.
