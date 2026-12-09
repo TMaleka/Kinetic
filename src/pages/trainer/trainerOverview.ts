@@ -58,7 +58,7 @@ export function useTrainerOverview() {
     try {
       const { data: links, error: linkError } = await supabase
         .from('trainer_client_links')
-        .select('client_id, started_at, client:profiles!client_id(id, full_name, avatar_url, phone)')
+        .select('client_id, started_at, goals, client:profiles!client_id(id, full_name, avatar_url, phone)')
         .eq('trainer_id', profile.id)
         .eq('status', 'active')
       if (linkError) throw linkError
