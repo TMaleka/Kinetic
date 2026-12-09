@@ -419,9 +419,9 @@ export function effectiveStatus(session: { status: string; scheduled_date: strin
   return session.status as SessionStatus
 }
 
-/** A workout counts towards adherence once its day has passed, or as soon as it's completed. */
+/** A workout counts towards adherence once its day has passed, or as soon as it's completed (even early). */
 export function isDue(session: { status: string; scheduled_date: string }, today = todayISO()): boolean {
-  return session.scheduled_date < today || (session.scheduled_date <= today && session.status === 'completed')
+  return session.scheduled_date < today || session.status === 'completed'
 }
 
 /** Completed ÷ due scheduled workouts between `from` and today. Future and today's unfinished workouts aren't due yet. */
