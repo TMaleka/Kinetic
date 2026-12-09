@@ -247,6 +247,7 @@ export function ClientDetail() {
     sessions,
     checkins,
     goalRows,
+    linkGoal: link?.goals,
     lastProgressLog: [measurements[measurements.length - 1]?.logged_at, lastGoalMetric].filter(Boolean).sort().pop() ?? null,
   })
   const goal = snapshot.goal

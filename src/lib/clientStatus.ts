@@ -69,11 +69,12 @@ export const clientPath = (id: string, tab?: 'overview' | 'progress' | 'training
   `/trainer/clients/${id}${tab ? `?tab=${tab}${extra}` : ''}`
 
 /** Newest non-rejected goal row (rows newest first), matching fetchGoalHistory. */
-export function activeGoal(rows: any[]): GoalInfo | null {
+export function activeGoal(rows: any[], adjustedGoal?: string | null): GoalInfo | null {
   const row = rows.find((g) => g.status !== 'rejected')
   if (!row) return null
   const primary = intakeFromGoalRow(row)?.primaryGoal
-  return { id: row.id, label: primary ? goalLabel(primary) : row.goal || 'Goal', status: row.status, row }
+  const label = row.status === 'adjusted' && adjustedGoal ? adjustedGoal : primary ? goalLabel(primary) : row.goal || 'Goal'
+  return { id: row.id, label, status: row.status, row }
 }
 
 export function goalStatusLabel(status: string): string {
@@ -98,12 +99,14 @@ export function buildClientSnapshot(input: {
   sessions: SessionWithLogs[]
   checkins: WeeklyCheckin[]
   goalRows: any[]
+  /** The trainer's agreed goal (trainer_client_links.goals), shown when the goal was adjusted. */
+  linkGoal?: string | null
   lastProgressLog: string | null
 }): ClientSnapshot {
   const { id, name, sessions } = input
   const phone = input.phone ?? null
   const today = todayISO()
-  const goal = activeGoal(input.goalRows)
+  const goal = activeGoal(input.goalRows, input.linkGoal)
   const recent = sessions.filter((s) => s.scheduled_date >= toLocalISO(addDays(new Date(), -INSIGHT_DAYS)))
   const { status: perf, insights } = coachingInsights(recent, input.lastProgressLog)
   const week = summarizeWeek(sessions, thisWeekStart())

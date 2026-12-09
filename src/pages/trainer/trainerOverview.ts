@@ -124,6 +124,7 @@ export function useTrainerOverview() {
           sessions: byClient.get(l.client_id) || [],
           checkins: (checkinRows || []).filter((c) => c.client_id === l.client_id),
           goalRows: goalRows.filter((g: any) => g.client_id === l.client_id),
+          linkGoal: l.goals,
           lastProgressLog: lastLog.get(l.client_id) ?? null,
         })
       })
