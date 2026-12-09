@@ -1,243 +1,186 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
-import { todayISO, addDays, toLocalISO, adherencePercent } from '../../lib/queries'
-import { checkinFlags, fetchCheckins, weekStartISO } from '../../lib/checkins'
-import { coachingInsights, fetchSessionsWithLogs, type ClientStatus } from '../../lib/progress'
-import { lastWeekStart, summarizeWeek, thisWeekStart, type WeekSummary } from '../../lib/weeklySummary'
+import { addDays, toLocalISO, todayISO } from '../../lib/queries'
+import { fetchCheckins, type WeeklyCheckin } from '../../lib/checkins'
+import { fetchSessionsWithLogs, formatSet, type PersonalRecord, type SessionWithLogs } from '../../lib/progress'
+import { thisWeekStart } from '../../lib/weeklySummary'
 import { sendTrainerWeeklyRecap } from '../../components/WeeklySummary'
+import {
+  buildClientSnapshot,
+  clientPath,
+  recentRecords,
+  sortAttention,
+  strengthGains,
+  type ClientSnapshot,
+  type StrengthGain,
+} from '../../lib/clientStatus'
 
-export type AttentionItem = {
+export type FeedKind = 'workout' | 'pb' | 'checkin' | 'measurement' | 'photo' | 'feedback' | 'joined'
+
+export type FeedItem = {
+  key: string
   clientId: string
   clientName: string
-  avatarUrl: string | null
-  phone?: string | null
-  reason: 'missed_workout' | 'no_activity' | 'new_photo' | 'checkin_flag'
-  details: string
+  kind: FeedKind
+  title: string
+  detail?: string
+  at: string
+  to: string
 }
+
+export type ClientRecord = PersonalRecord & { clientId: string; clientName: string }
+
+const FEED_DAYS = 14
 
 export type TrainerOverview = ReturnType<typeof useTrainerOverview>
 
 export function useTrainerOverview() {
   const { profile } = useAuth()
   const [loading, setLoading] = useState(true)
-  const [activeClientsCount, setActiveClientsCount] = useState(0)
-  const [todayStats, setTodayStats] = useState({ total: 0, completed: 0 })
-  const [weeklyAdherence, setWeeklyAdherence] = useState<{ percent: number; due: number }>({ percent: 0, due: 0 })
-  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>([])
-  const [recentActivity, setRecentActivity] = useState<any[]>([])
-  const [pendingGoalReviews, setPendingGoalReviews] = useState<any[]>([])
   const [error, setError] = useState('')
-  const [week, setWeek] = useState<{ start: string; isLast: boolean; scheduled: number; due: number; done: number; pbs: number; checkedIn: number | null } | null>(null)
-  const [statusCounts, setStatusCounts] = useState<Record<ClientStatus, number>>({ behind: 0, improving: 0, on_track: 0, no_plan: 0 })
-  const [checkinSummary, setCheckinSummary] = useState<{ done: number; missing: { id: string; name: string; phone: string | null }[] } | null>(null)
+  const [clients, setClients] = useState<ClientSnapshot[]>([])
+  const [feed, setFeed] = useState<FeedItem[]>([])
+  const [records, setRecords] = useState<ClientRecord[]>([])
+  const [gains, setGains] = useState<StrengthGain[]>([])
+  const [today, setToday] = useState({ scheduled: 0, completed: 0 })
+  const [checkins, setCheckins] = useState<WeeklyCheckin[] | null>([])
+  const [pendingGoalReviews, setPendingGoalReviews] = useState<any[]>([])
 
   useEffect(() => {
     if (!profile) return
-    loadDashboard()
+    load()
   }, [profile])
 
-  const loadDashboard = async () => {
+  const load = async () => {
     if (!profile) return
-    
-    
+    setError('')
     try {
-      const { data: links } = await supabase
+      const { data: links, error: linkError } = await supabase
         .from('trainer_client_links')
-        .select('client_id, started_at, client:profiles!client_id(id, full_name, avatar_url, phone)')
+        .select('client_id, started_at, goals, client:profiles!client_id(id, full_name, avatar_url, phone)')
         .eq('trainer_id', profile.id)
         .eq('status', 'active')
-
-      const activeClientsCount = links?.length || 0
-      setActiveClientsCount(activeClientsCount)
-
-      const clientIds = (links || []).map((l: any) => l.client_id)
-      const today = todayISO()
-
-      // Today's sessions
-      const { data: todaySessions } = await supabase
-        .from('workout_sessions')
-        .select('*')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .eq('scheduled_date', today)
-
-      const sessions = todaySessions || []
-      setTodayStats({
-        total: sessions.length,
-        completed: sessions.filter((s: any) => s.status === 'completed').length,
-      })
-
-
-      // Last 7 days (incl. today) for weekly adherence and yesterday's comparison
-      const { data: weekSessions } = await supabase
-        .from('workout_sessions')
-        .select('status, scheduled_date')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .gte('scheduled_date', toLocalISO(addDays(new Date(), -6)))
-        .lte('scheduled_date', today)
-      const recent = weekSessions || []
-      setWeeklyAdherence({ percent: adherencePercent(recent), due: recent.length })
-
-      // Count missed workouts per client
-      const { data: missedSessions } = await supabase
-        .from('workout_sessions')
-        .select('client_id')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .lt('scheduled_date', today)
-        .in('status', ['scheduled', 'in_progress'])
-
-      const missedCountByClient = new Map<string, number>()
-      ;(missedSessions || []).forEach((m: any) => {
-        missedCountByClient.set(m.client_id, (missedCountByClient.get(m.client_id) || 0) + 1)
-      })
-
-      // Recent activity for follow-up detection
-      const fourDaysAgo = addDays(new Date(), -4)
-      const { data: recentClientActivity } = await supabase
-        .from('activity_timeline')
-        .select('client_id, created_at, event_type')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .order('created_at', { ascending: false })
-
-      const lastActivityByClient = new Map<string, { date: string; type: string; daysInactive: number }>()
-      ;(recentClientActivity || []).forEach((a: any) => {
-        if (!lastActivityByClient.has(a.client_id)) {
-          const daysInactive = Math.floor((new Date().getTime() - new Date(a.created_at).getTime()) / (24 * 60 * 60 * 1000))
-          lastActivityByClient.set(a.client_id, { date: a.created_at, type: a.event_type, daysInactive })
-        }
-      })
-
-      // New progress photos (last 24 hours)
-      const oneDayAgo = addDays(new Date(), -1)
-      const { data: recentPhotos } = await supabase
-        .from('progress_photos')
-        .select('client_id')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .gte('taken_at', toLocalISO(oneDayAgo))
-
-      const recentPhotoClientIds = new Set((recentPhotos || []).map((p: any) => p.client_id))
-
-      // Build attention items
-      const items: AttentionItem[] = []
-      ;(links || []).forEach((l: any) => {
-        const missedCount = missedCountByClient.get(l.client_id) || 0
-        const lastActivity = lastActivityByClient.get(l.client_id)
-        const hasRecentPhoto = recentPhotoClientIds.has(l.client_id)
-
-        if (missedCount >= 2) {
-          items.push({
-            clientId: l.client_id,
-            clientName: l.client?.full_name || '',
-            avatarUrl: l.client?.avatar_url,
-            phone: l.client?.phone,
-            reason: 'missed_workout',
-            details: `Missed ${missedCount} workouts`,
-          })
-        } else if (lastActivity && lastActivity.daysInactive >= 4) {
-          items.push({
-            clientId: l.client_id,
-            clientName: l.client?.full_name || '',
-            avatarUrl: l.client?.avatar_url,
-            phone: l.client?.phone,
-            reason: 'no_activity',
-            details: `No activity for ${lastActivity.daysInactive} days`,
-          })
-        } else if (hasRecentPhoto) {
-          items.push({
-            clientId: l.client_id,
-            clientName: l.client?.full_name || '',
-            avatarUrl: l.client?.avatar_url,
-            reason: 'new_photo',
-            details: 'New progress photo uploaded',
-          })
-        }
-      })
-
-      // This week's check-ins: flag tough weeks and list who hasn't checked in
-      try {
-        const weekStart = weekStartISO()
-        const checkins = await fetchCheckins(clientIds, 500)
-        if (checkins === null) setCheckinSummary(null)
-        else {
-          const thisWeek = checkins.filter((c) => c.week_start === weekStart)
-          const done = new Set(thisWeek.map((c) => c.client_id))
-          thisWeek.forEach((c) => {
-            const flags = checkinFlags(c)
-            const l: any = (links || []).find((x: any) => x.client_id === c.client_id)
-            if (flags.length && l && !items.some((i) => i.clientId === c.client_id)) {
-              items.push({ clientId: c.client_id, clientName: l.client?.full_name || '', avatarUrl: l.client?.avatar_url, phone: l.client?.phone, reason: 'checkin_flag', details: `Check-in: ${flags.join(', ').toLowerCase()}` })
-            }
-          })
-          setCheckinSummary({
-            done: done.size,
-            missing: (links || []).filter((l: any) => !done.has(l.client_id)).map((l: any) => ({ id: l.client_id, name: l.client?.full_name || 'Client', phone: l.client?.phone ?? null })),
-          })
-        }
-      } catch (err) {
-        console.error('Check-ins failed to load:', err)
+      if (linkError) throw linkError
+      const ids = (links || []).map((l: any) => l.client_id as string)
+      if (ids.length === 0) {
+        setClients([])
+        setFeed([])
+        setRecords([])
+        setGains([])
+        setToday({ scheduled: 0, completed: 0 })
+        setCheckins([])
+        setPendingGoalReviews([])
+        return
       }
 
-      setAttentionItems(items)
+      const since = toLocalISO(addDays(new Date(), -FEED_DAYS))
+      const [rows, checkinRows, goals, measurements, metrics, activity, feedback] = await Promise.all([
+        fetchSessionsWithLogs(ids),
+        fetchCheckins(ids, 500).catch((err) => {
+          console.error('Check-ins failed to load:', err)
+          return null
+        }),
+        supabase.from('client_goals').select('*, client:profiles!client_id(full_name)').in('client_id', ids).order('created_at', { ascending: false }),
+        supabase.from('measurements').select('client_id, logged_at').in('client_id', ids),
+        supabase.from('goal_metrics').select('client_id, logged_at').in('client_id', ids),
+        supabase
+          .from('activity_timeline')
+          .select('id, client_id, event_type, title, created_at')
+          .in('client_id', ids)
+          .in('event_type', ['measurement_logged', 'photo_uploaded'])
+          .gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .limit(50),
+        supabase
+          .from('workout_sessions')
+          .select('id, client_id, title, feedback_at')
+          .in('client_id', ids)
+          .not('feedback_at', 'is', null)
+          .gte('feedback_at', since)
+          .order('feedback_at', { ascending: false })
+          .limit(20),
+      ])
 
-      if (clientIds.length) {
-        const since = toLocalISO(addDays(new Date(), -42))
-        const [rows, measurements, metrics] = await Promise.all([
-          fetchSessionsWithLogs(clientIds),
-          supabase.from('measurements').select('client_id, logged_at').in('client_id', clientIds),
-          supabase.from('goal_metrics').select('client_id, logged_at').in('client_id', clientIds),
-        ])
-        const lastLog = new Map<string, string>()
-        for (const row of [...(measurements.data || []), ...(metrics.data || [])] as { client_id: string; logged_at: string }[]) {
-          const prev = lastLog.get(row.client_id)
-          if (!prev || row.logged_at > prev) lastLog.set(row.client_id, row.logged_at)
-        }
-        const counts: Record<ClientStatus, number> = { behind: 0, improving: 0, on_track: 0, no_plan: 0 }
-        clientIds.forEach((id: string) => {
-          const own = rows.filter((s) => s.client_id === id && s.scheduled_date >= since)
-          counts[coachingInsights(own, lastLog.get(id) ?? null).status]++
-        })
-        setStatusCounts(counts)
-
-        let checkinRows: { client_id: string; week_start: string }[] | null = null
-        try {
-          checkinRows = await fetchCheckins(clientIds, 500)
-        } catch (err) {
-          console.error(err)
-        }
-        sendTrainerWeeklyRecap(profile.id, clientIds.map((id: string) => ({ id })), rows, checkinRows)
-        const isLast = new Date().getDay() === 1
-        const start = isLast ? lastWeekStart() : thisWeekStart()
-        const sums = clientIds.map((id: string) => summarizeWeek(rows.filter((s) => s.client_id === id), start))
-        const total = (f: (s: WeekSummary) => number) => sums.reduce((n: number, s: WeekSummary) => n + f(s), 0)
-        setWeek({
-          start,
-          isLast,
-          scheduled: total((s) => s.scheduled),
-          due: total((s) => s.due),
-          done: total((s) => s.done),
-          pbs: total((s) => s.prs.length),
-          checkedIn: checkinRows ? new Set(checkinRows.filter((r) => r.week_start === start).map((r) => r.client_id)).size : null,
-        })
+      const lastLog = new Map<string, string>()
+      for (const row of [...(measurements.data || []), ...(metrics.data || [])] as { client_id: string; logged_at: string }[]) {
+        const prev = lastLog.get(row.client_id)
+        if (!prev || row.logged_at > prev) lastLog.set(row.client_id, row.logged_at)
       }
+      const goalRows = goals.data || []
+      const byClient = new Map<string, SessionWithLogs[]>()
+      for (const s of rows) byClient.set(s.client_id, [...(byClient.get(s.client_id) || []), s])
 
-      // Recent activity feed
-      const { data: activity } = await supabase
-        .from('activity_timeline')
-        .select('*')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .order('created_at', { ascending: false })
-        .limit(5)
+      const names = new Map<string, string>()
+      const snapshots = (links || []).map((l: any) => {
+        const name = l.client?.full_name || 'Client'
+        names.set(l.client_id, name)
+        return buildClientSnapshot({
+          id: l.client_id,
+          name,
+          avatarUrl: l.client?.avatar_url,
+          phone: l.client?.phone,
+          startedAt: l.started_at,
+          sessions: byClient.get(l.client_id) || [],
+          checkins: (checkinRows || []).filter((c) => c.client_id === l.client_id),
+          goalRows: goalRows.filter((g: any) => g.client_id === l.client_id),
+          linkGoal: l.goals,
+          lastProgressLog: lastLog.get(l.client_id) ?? null,
+        })
+      })
+      snapshots.sort((a, b) => a.name.localeCompare(b.name))
 
-      setRecentActivity(activity || [])
+      const t = todayISO()
+      const doneDate = (s: SessionWithLogs) => (s.completed_at ? toLocalISO(new Date(s.completed_at)) : s.scheduled_date)
+      setToday({
+        scheduled: rows.filter((s) => s.scheduled_date === t).length,
+        completed: rows.filter((s) => s.status === 'completed' && doneDate(s) === t).length,
+      })
 
-      // Client goals submitted during onboarding that still need a trainer review
-      const { data: goals } = await supabase
-        .from('client_goals')
-        .select('*, client:profiles!client_id(full_name)')
-        .in('client_id', clientIds.length ? clientIds : ['00000000-0000-0000-0000-000000000000'])
-        .eq('status', 'pending')
-        .order('created_at', { ascending: false })
-      setPendingGoalReviews(goals || [])
+      const items: FeedItem[] = []
+      const allRecords: ClientRecord[] = []
+      const allGains: (StrengthGain & { score: number })[] = []
+      for (const id of ids) {
+        const own = byClient.get(id) || []
+        const clientName = names.get(id) || 'Client'
+        for (const s of own) {
+          if (s.status !== 'completed' || !s.completed_at || doneDate(s) < since) continue
+          const sets = (s.session_logs || []).filter((l) => l.completed).length
+          items.push({ key: `w:${s.id}`, clientId: id, clientName, kind: 'workout', title: `Completed ${s.title}`, detail: sets ? `${sets} sets` : undefined, at: s.completed_at, to: clientPath(id, 'training', `&session=${s.id}`) })
+        }
+        for (const r of recentRecords(own, 28)) {
+          allRecords.push({ ...r, clientId: id, clientName })
+          if (r.date < since) continue
+          const at = own.find((s) => s.status === 'completed' && doneDate(s) === r.date)?.completed_at || `${r.date}T12:00:00`
+          items.push({ key: `pb:${id}:${r.name}:${r.date}`, clientId: id, clientName, kind: 'pb', title: `New personal best: ${r.name}`, detail: formatSet(r.set), at, to: clientPath(id, 'progress') })
+        }
+        allGains.push(...strengthGains(id, clientName, own))
+      }
+      for (const c of checkinRows || []) {
+        if (c.created_at.slice(0, 10) < since) continue
+        items.push({ key: `c:${c.id}`, clientId: c.client_id, clientName: names.get(c.client_id) || 'Client', kind: 'checkin', title: 'Sent their weekly check-in', at: c.created_at, to: clientPath(c.client_id, 'checkins') })
+      }
+      for (const a of activity.data || []) {
+        const kind: FeedKind = a.event_type === 'photo_uploaded' ? 'photo' : 'measurement'
+        items.push({ key: `a:${a.id}`, clientId: a.client_id, clientName: names.get(a.client_id) || 'Client', kind, title: a.title, at: a.created_at, to: clientPath(a.client_id, 'progress') })
+      }
+      for (const f of feedback.data || []) {
+        items.push({ key: `f:${f.id}`, clientId: f.client_id, clientName: names.get(f.client_id) || 'Client', kind: 'feedback', title: `You gave feedback on ${f.title}`, at: f.feedback_at, to: clientPath(f.client_id, 'training', `&session=${f.id}`) })
+      }
+      for (const l of links || []) {
+        if (l.started_at && l.started_at.slice(0, 10) >= since) {
+          items.push({ key: `j:${l.client_id}`, clientId: l.client_id, clientName: names.get(l.client_id) || 'Client', kind: 'joined', title: 'Joined as your client', at: l.started_at, to: clientPath(l.client_id, 'overview') })
+        }
+      }
+      items.sort((a, b) => b.at.localeCompare(a.at))
+
+      setClients(snapshots)
+      setFeed(items.slice(0, 30))
+      setRecords(allRecords.sort((a, b) => b.date.localeCompare(a.date)))
+      setGains(allGains.sort((a, b) => b.score - a.score))
+      setCheckins(checkinRows)
+      setPendingGoalReviews(goalRows.filter((g: any) => g.status === 'pending'))
+      sendTrainerWeeklyRecap(profile.id, ids.map((id) => ({ id })), rows, checkinRows)
     } catch (err) {
       console.error('Dashboard error:', err)
       setError('Failed to load dashboard data. Please refresh the page.')
@@ -246,12 +189,36 @@ export function useTrainerOverview() {
     }
   }
 
-  const reviewGoal = async (
-    goal: any,
-    action: 'confirm' | 'adjust' | 'reject',
-    adjustedGoal?: string,
-    feedback?: string,
-  ) => {
+  const derived = useMemo(() => {
+    const weekStart = thisWeekStart()
+    const sum = (f: (c: ClientSnapshot) => number) => clients.reduce((n, c) => n + f(c), 0)
+    const due = sum((c) => c.week.due)
+    const done = sum((c) => c.week.done)
+    const checkedIn = checkins ? new Set(checkins.filter((c) => c.week_start === weekStart).map((c) => c.client_id)) : null
+    return {
+      attention: sortAttention(clients.flatMap((c) => c.attention)),
+      counts: {
+        active: clients.length,
+        attention: clients.filter((c) => c.status === 'attention').length,
+        onTrack: clients.filter((c) => c.status === 'on_track').length,
+        improving: clients.filter((c) => c.improving).length,
+        noPlan: clients.filter((c) => c.status === 'no_plan').length,
+      },
+      week: {
+        start: weekStart,
+        scheduled: sum((c) => c.week.scheduled),
+        due,
+        done,
+        remaining: sum((c) => c.week.upcoming),
+        percent: due ? Math.round((done / due) * 100) : null,
+        pbs: sum((c) => c.week.prs.length),
+        checkedIn: checkedIn ? checkedIn.size : null,
+      },
+      checkinMissing: checkedIn ? clients.filter((c) => !checkedIn.has(c.id)) : [],
+    }
+  }, [clients, checkins])
+
+  const reviewGoal = async (goal: any, action: 'confirm' | 'adjust' | 'reject', adjustedGoal?: string, feedback?: string) => {
     if (!profile) return
     const status = action === 'confirm' ? 'confirmed' : action === 'adjust' ? 'adjusted' : 'rejected'
     try {
@@ -274,25 +241,12 @@ export function useTrainerOverview() {
           .eq('client_id', goal.client_id)
       }
       setPendingGoalReviews((prev) => prev.filter((g) => g.id !== goal.id))
+      load()
     } catch (err: any) {
       console.error('Goal review failed:', err)
       alert(`Could not save goal review: ${err?.message || 'Unknown error'}`)
     }
   }
 
-  return {
-    loading,
-    error,
-    reload: loadDashboard,
-    activeClientsCount,
-    todayStats,
-    weeklyAdherence,
-    attentionItems,
-    recentActivity,
-    pendingGoalReviews,
-    checkinSummary,
-    week,
-    statusCounts,
-    reviewGoal,
-  }
+  return { loading, error, reload: load, clients, feed, records, gains, today, checkins, pendingGoalReviews, reviewGoal, ...derived }
 }

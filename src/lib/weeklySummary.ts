@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { addDays, parseLocalDate, toLocalISO, todayISO } from './queries'
+import { addDays, isDue, parseLocalDate, toLocalISO, todayISO } from './queries'
 import { exerciseHistory, formatSet, setBeats, topSet, weekStart, type SessionWithLogs } from './progress'
 import { createNotification } from './notifications'
 import type { DayMark } from './shareCard'
@@ -41,7 +41,7 @@ function weekCounts(sessions: SessionWithLogs[], start: string) {
   const end = toLocalISO(addDays(parseLocalDate(start), 6))
   const today = todayISO()
   const inWeek = sessions.filter((s) => s.scheduled_date >= start && s.scheduled_date <= end)
-  const due = inWeek.filter((s) => s.scheduled_date < today || s.status === 'completed')
+  const due = inWeek.filter((s) => isDue(s, today))
   const done = due.filter((s) => s.status === 'completed')
   return { end, inWeek, due, done, percent: due.length ? Math.round((done.length / due.length) * 100) : null }
 }

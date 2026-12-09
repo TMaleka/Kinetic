@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bell, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { formatRelative } from '../lib/queries'
+import { supabase } from '../lib/supabase'
 import {
   fetchNotifications,
   markAllNotificationsRead,
@@ -75,9 +76,41 @@ export function NotificationBell({ role }: { role: 'trainer' | 'client' }) {
     return null
   }
 
-  const openNotification = (n: Notification) => {
+  const trainerTarget = async (n: Notification): Promise<string | null> => {
+    const m = n.metadata || {}
+    const sessionId = typeof m.session_id === 'string' ? m.session_id : null
+    let clientId = typeof m.client_id === 'string' ? m.client_id : null
+    if (!clientId && sessionId) {
+      const { data } = await supabase.from('workout_sessions').select('client_id').eq('id', sessionId).maybeSingle()
+      clientId = data?.client_id ?? null
+    }
+    if (!clientId && typeof m.checkin_id === 'string') {
+      const { data } = await supabase.from('weekly_checkins').select('client_id').eq('id', m.checkin_id).maybeSingle()
+      clientId = data?.client_id ?? null
+    }
+    const client = (tab: string, extra = '') => (clientId ? `/trainer/clients/${clientId}?tab=${tab}${extra}` : '/trainer/clients')
+    switch (n.type) {
+      case 'workout_completed':
+        return client('training', sessionId ? `&session=${sessionId}` : '')
+      case 'checkin_submitted':
+        return client('checkins')
+      case 'measurement_logged':
+      case 'photo_uploaded':
+        return client('progress')
+      case 'goal_updated':
+        return '/trainer/insights#goal-reviews'
+      case 'client_linked':
+        return client('overview')
+      case 'weekly_summary':
+        return '/trainer/insights'
+      default:
+        return null
+    }
+  }
+
+  const openNotification = async (n: Notification) => {
     if (!n.read) handleMarkRead(n.id)
-    const target = role === 'client' ? clientTarget(n) : n.type === 'weekly_summary' ? '/trainer/insights' : null
+    const target = role === 'client' ? clientTarget(n) : await trainerTarget(n).catch(() => null)
     if (target) {
       setShowNotifications(false)
       navigate(target)

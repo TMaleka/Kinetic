@@ -6,7 +6,7 @@ import { CHECKIN_QUESTIONS, checkinFlags, checkinTrendFlags, fetchCheckins, form
 import { nudgeMessage, whatsappLink } from '../lib/reminders'
 import { CheckinScoreChips } from '../pages/client/ClientCheckin'
 
-export function TrainerCheckins({ clientId, clientName, clientPhone }: { clientId: string; clientName: string; clientPhone: string | null }) {
+export function TrainerCheckins({ clientId, clientName, clientPhone, onChange }: { clientId: string; clientName: string; clientPhone: string | null; onChange?: () => void }) {
   const { profile } = useAuth()
   const [checkins, setCheckins] = useState<WeeklyCheckin[] | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -35,6 +35,7 @@ export function TrainerCheckins({ clientId, clientName, clientPhone }: { clientI
       await createNotification(clientId, 'checkin_reply', 'Your trainer replied', `${profile.full_name || 'Your trainer'}: ${reply.slice(0, 140)}`, { checkin_id: c.id })
       setDrafts((d) => ({ ...d, [c.id]: '' }))
       await load()
+      onChange?.()
     } catch (err: any) {
       alert(`Could not send reply: ${err?.message || 'Unknown error'}`)
     } finally {

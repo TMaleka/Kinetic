@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, ChevronRight, Dumbbell, User, Calendar, Trash2 } from 'lucide-react'
+import { Plus, Dumbbell, User, Users, Calendar, Trash2, LayoutTemplate } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Spinner, Hint } from '../../components/ui'
-import { formatDate } from '../../lib/queries'
+import { todayISO } from '../../lib/queries'
 
 export function WorkoutPlans() {
   const { profile } = useAuth()
   const [plans, setPlans] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [useMockData] = useState(false) // Set to false for production
 
   useEffect(() => {
     if (profile) loadPlans()
@@ -18,65 +17,37 @@ export function WorkoutPlans() {
 
   const loadPlans = async () => {
     if (!profile) return
-    
-    // Mock data for testing (disabled in production)
-    /*
-    if (useMockData) {
-      setPlans([
-        {
-          id: 'plan-1',
-          title: 'Strength Training Basics',
-          description: 'Foundational strength program for beginners',
-          status: 'active',
-          client: { full_name: 'Sarah Johnson' },
-          days: [{ count: 5 }],
-          created_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-          id: 'plan-2',
-          title: 'Advanced Muscle Building',
-          description: 'Intensive muscle building program for experienced lifters',
-          status: 'active',
-          client: { full_name: 'Mike Chen' },
-          days: [{ count: 6 }],
-          created_at: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-          id: 'plan-3',
-          title: 'Weight Loss & Cardio',
-          description: 'Focus on fat loss with cardio intervals',
-          status: 'draft',
-          client: null,
-          days: [{ count: 4 }],
-          created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-          id: 'plan-4',
-          title: 'Endurance Builder',
-          description: 'Build stamina and cardiovascular health',
-          status: 'archived',
-          client: { full_name: 'Emma Wilson' },
-          days: [{ count: 7 }],
-          created_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString()
-        }
-      ])
-      setLoading(false)
-      return
-    }
-    */
-    
     try {
       const { data } = await supabase
         .from('workout_plans')
         .select(`
           *,
           client:profiles!client_id(full_name),
-          days:plan_days(count)
+          days:plan_days(id)
         `)
         .eq('trainer_id', profile.id)
         .order('created_at', { ascending: false })
 
-      setPlans(data || [])
+      const rows = data || []
+      const dayToPlan = new Map<string, string>()
+      rows.forEach((p: any) => (p.days || []).forEach((d: any) => dayToPlan.set(d.id, p.id)))
+      const clientsByPlan = new Map<string, Set<string>>()
+      rows.forEach((p: any) => p.client_id && clientsByPlan.set(p.id, new Set([p.client_id])))
+      if (dayToPlan.size) {
+        const { data: upcoming } = await supabase
+          .from('workout_sessions')
+          .select('client_id, plan_day_id')
+          .eq('trainer_id', profile.id)
+          .in('plan_day_id', [...dayToPlan.keys()])
+          .gte('scheduled_date', todayISO())
+        for (const s of upcoming || []) {
+          const planId = dayToPlan.get(s.plan_day_id)
+          if (!planId) continue
+          if (!clientsByPlan.has(planId)) clientsByPlan.set(planId, new Set())
+          clientsByPlan.get(planId)!.add(s.client_id)
+        }
+      }
+      setPlans(rows.map((p: any) => ({ ...p, dayCount: (p.days || []).length, clientCount: clientsByPlan.get(p.id)?.size ?? 0 })))
     } catch (err) {
       console.error(err)
     } finally {
@@ -105,7 +76,7 @@ export function WorkoutPlans() {
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[.14em] text-[#1787c4]">Your programmes</p>
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">Workout plans</h1>
-          <p className="mt-2 text-sm text-[#64748b]">Create and manage training programmes.</p>
+          <p className="mt-2 text-sm text-[#64748b]">Build plans, assign them to clients or keep them as templates.</p>
         </div>
         <Link
           to="/trainer/plans/new"
@@ -116,66 +87,55 @@ export function WorkoutPlans() {
       </div>
 
       {plans.length ? (
-        <div className="grid gap-4">
-          {plans.map((plan) => (
-            <Link
-              key={plan.id}
-              to={`/trainer/plans/${plan.id}/edit`}
-              className="card p-6 hover:bg-[#eef7fc] transition"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-3">
-                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#d6f0e3] text-[#075a38]">
-                      <Dumbbell className="size-4" />
+        [
+          { title: 'Client programmes', subtitle: 'Plans assigned to a client', list: plans.filter((p) => p.client_id) },
+          { title: 'Templates', subtitle: 'Reusable plans you can assign from a client\'s page', list: plans.filter((p) => !p.client_id) },
+        ]
+          .filter((g) => g.list.length)
+          .map((g) => (
+            <section key={g.title}>
+              <h2 className="font-display text-lg font-semibold text-[#0f2a3a]">{g.title} <span className="text-sm font-normal text-[#94a3b8]">{g.list.length}</span></h2>
+              <p className="text-xs text-[#64748b]">{g.subtitle}</p>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {g.list.map((plan) => (
+                  <Link key={plan.id} to={`/trainer/plans/${plan.id}/edit`} className="card flex items-start gap-3 p-4 transition hover:bg-[#f5fafd]">
+                    <div className={`grid size-10 shrink-0 place-items-center rounded-xl ${plan.client_id ? 'bg-[#d6f0e3] text-[#075a38]' : 'bg-[#e0f2fb] text-[#1787c4]'}`}>
+                      {plan.client_id ? <Dumbbell className="size-4" /> : <LayoutTemplate className="size-4" />}
                     </div>
-                    <div>
-                      <h2 className="font-display text-lg font-semibold text-[#0f2a3a]">{plan.title}</h2>
-                      {plan.description && (
-                        <p className="text-sm text-[#64748b] mt-1">{plan.description}</p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-center gap-4">
-                    <div className="flex items-center gap-2 text-xs text-[#64748b]">
-                      <Calendar className="size-3" />
-                      {plan.days?.[0]?.count ?? 0} days
-                    </div>
-                    {plan.client ? (
-                      <div className="flex items-center gap-2 text-xs text-[#64748b]">
-                        <User className="size-3" />
-                        {plan.client.full_name}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate font-semibold text-[#0f2a3a]">{plan.title}</h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${plan.client_id ? 'bg-[#d6f0e3] text-[#075a38]' : 'bg-[#e0f2fb] text-[#1787c4]'}`}>
+                          {plan.client_id ? 'Active programme' : 'Template'}
+                        </span>
+                        {plan.status !== 'active' && <span className="shrink-0 rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#64748b]">{plan.status}</span>}
                       </div>
-                    ) : (
-                      <span className="text-xs text-[#64748b]">Template (unassigned)</span>
-                    )}
-                    <span className={`badge ${
-                      plan.status === 'active' ? 'badge-lime' :
-                      plan.status === 'draft' ? 'bg-[#f1f5f9] text-[#64748b]' :
-                      'bg-[#dff2fc] text-[#1787c4]'
-                    }`}>
-                      {plan.status}
-                    </span>
-                  </div>
-                </div>
-                <div className="ml-4 flex flex-shrink-0 items-center gap-2">
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      handleDelete(plan.id)
-                    }}
-                    aria-label="Delete plan"
-                    className="grid size-8 place-items-center rounded-lg text-[#f3263a] hover:bg-[#fde3e6]"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                  <ChevronRight className="size-4 text-[#94a3b8]" />
-                </div>
+                      {plan.description && <p className="mt-0.5 line-clamp-2 text-xs text-[#64748b]">{plan.description}</p>}
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#64748b]">
+                        <span className="flex items-center gap-1"><Calendar className="size-3" />{plan.dayCount} {plan.dayCount === 1 ? 'day' : 'days'}</span>
+                        <span className="flex items-center gap-1">
+                          <Users className="size-3" />
+                          {plan.clientCount} {plan.clientCount === 1 ? 'client' : 'clients'} assigned
+                        </span>
+                        {plan.client && <span className="flex items-center gap-1"><User className="size-3" />{plan.client.full_name}</span>}
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        handleDelete(plan.id)
+                      }}
+                      aria-label="Delete plan"
+                      className="grid size-8 shrink-0 place-items-center rounded-lg text-[#f3263a] hover:bg-[#fde3e6]"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </Link>
+                ))}
               </div>
-            </Link>
-          ))}
-        </div>
+            </section>
+          ))
       ) : (
         <Hint
           title="Build your first plan"

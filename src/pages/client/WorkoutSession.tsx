@@ -312,7 +312,7 @@ export function WorkoutSession() {
               ? ` New personal best${personalBests.length === 1 ? '' : 's'}: ${personalBests.map((pb) => `${pb.name} ${formatSet(pb.set)}`).join(', ')}.`
               : ''
           }`,
-          { session_id: sessionId },
+          { session_id: sessionId, client_id: profile.id },
         )
       }
       setCompleted(true)
