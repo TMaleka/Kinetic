@@ -215,7 +215,7 @@ export function ClientDetail() {
 
   useEffect(() => {
     if (loading || !focusSession || tab !== 'training') return
-    const past = sessions.filter((s) => s.scheduled_date <= todayISO())
+    const past = sessions.filter((s) => s.scheduled_date <= todayISO() || s.status === 'completed')
     if (past.findIndex((s) => s.id === focusSession) >= 5) setShowAllRecent(true)
     const t = window.setTimeout(() => document.getElementById(`session-${focusSession}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150)
     return () => window.clearTimeout(t)
@@ -261,8 +261,9 @@ export function ClientDetail() {
   const missedRecent = sessions.filter(
     (s) => effectiveStatus(s) === 'missed' && s.scheduled_date >= toLocalISO(addDays(new Date(), -7)),
   ).length
-  const pastSessions = sessions.filter((s) => s.scheduled_date <= today)
-  const recentSessions = pastSessions.slice(0, showAllRecent ? 30 : 5)
+  const pastSessions = sessions.filter((s) => s.scheduled_date <= today || s.status === 'completed')
+  const focusIndex = focusSession ? pastSessions.findIndex((s) => s.id === focusSession) : -1
+  const recentSessions = pastSessions.slice(0, showAllRecent ? Math.max(30, focusIndex + 1) : 5)
   const awaitingFeedback = pastSessions
     .slice(0, 30)
     .filter((s) => s.status === 'completed' && s.trainer_id === profile?.id && !s.trainer_feedback).length
