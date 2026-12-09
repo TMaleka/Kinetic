@@ -55,6 +55,7 @@ export function ClientDetail() {
   const focusSession = searchParams.get('session')
   const setTab = (t: Tab) => setSearchParams({ tab: t }, { replace: true })
   const [loading, setLoading] = useState(true)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [showAddMeasurement, setShowAddMeasurement] = useState(false)
   const [showAssignPlan, setShowAssignPlan] = useState(false)
   const [availablePlans, setAvailablePlans] = useState<any[]>([])
@@ -133,6 +134,7 @@ export function ClientDetail() {
       setPhotos(await withSignedPhotoUrls(photoData || []))
       setPlans(planData || [])
       setActivity(activityData || [])
+      setRefreshKey((k) => k + 1)
     } catch (err) {
       console.error(err)
     } finally {
@@ -430,8 +432,8 @@ export function ClientDetail() {
               <p className="rounded-xl bg-[#eef7fc] p-4 text-sm text-[#64748b]">No measurements yet. Tap Log measurement to add a starting point.</p>
             )}
           </SectionCard>
-          {clientId && <GoalTracker clientId={clientId} />}
-          {clientId && <ProgressJourney clientId={clientId} viewer="trainer" />}
+          {clientId && <GoalTracker clientId={clientId} refreshKey={refreshKey} />}
+          {clientId && <ProgressJourney clientId={clientId} viewer="trainer" refreshKey={refreshKey} />}
           <WeeklyActivityChart sessions={sessions} />
           {photos.length > 0 && (
             <SectionCard title="Progress photos" subtitle="Visual progress over time">
@@ -526,7 +528,7 @@ export function ClientDetail() {
 
       {clientId && (
         <div className={tab === 'checkins' ? '' : 'hidden'}>
-          <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} onChange={loadData} />
+          <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} onChange={loadData} active={tab === 'checkins'} />
         </div>
       )}
 

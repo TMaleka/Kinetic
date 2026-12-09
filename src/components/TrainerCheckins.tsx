@@ -6,7 +6,7 @@ import { CHECKIN_QUESTIONS, checkinFlags, checkinTrendFlags, fetchCheckins, form
 import { nudgeMessage, whatsappLink } from '../lib/reminders'
 import { CheckinScoreChips } from '../pages/client/ClientCheckin'
 
-export function TrainerCheckins({ clientId, clientName, clientPhone, onChange }: { clientId: string; clientName: string; clientPhone: string | null; onChange?: () => void }) {
+export function TrainerCheckins({ clientId, clientName, clientPhone, onChange, active = true }: { clientId: string; clientName: string; clientPhone: string | null; onChange?: () => void; active?: boolean }) {
   const { profile } = useAuth()
   const [checkins, setCheckins] = useState<WeeklyCheckin[] | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -18,8 +18,8 @@ export function TrainerCheckins({ clientId, clientName, clientPhone, onChange }:
       .catch((err) => console.error('Failed to load check-ins:', err))
 
   useEffect(() => {
-    load()
-  }, [clientId])
+    if (active) load()
+  }, [clientId, active])
 
   if (checkins === null) return null
 
