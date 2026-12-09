@@ -116,8 +116,8 @@ export function buildClientSnapshot(input: {
   }
 
   const lastWeek = toLocalISO(addDays(parseLocalDate(thisWeekStart()), -7))
-  const latest = input.checkins[0]
-  const checkinToReview = latest && !latest.trainer_reply && latest.week_start >= lastWeek ? latest : null
+  const reviewIndex = input.checkins.findIndex((c) => !c.trainer_reply && c.week_start >= lastWeek)
+  const checkinToReview = reviewIndex >= 0 ? input.checkins[reviewIndex] : null
 
   const attention: AttentionItem[] = []
   const behind = insights.filter((i) => i.tone === 'behind')
@@ -128,7 +128,7 @@ export function buildClientSnapshot(input: {
     })
   }
   if (checkinToReview) {
-    const flags = [...checkinFlags(checkinToReview), ...checkinTrendFlags(checkinToReview, input.checkins[1])]
+    const flags = [...checkinFlags(checkinToReview), ...checkinTrendFlags(checkinToReview, input.checkins[reviewIndex + 1])]
     attention.push({
       key: `${id}:checkin`, clientId: id, clientName: name, phone, reason: 'checkin_review', tone: flags.length ? 'alert' : 'action',
       title: 'Check-in to review', details: flags.length ? flags.join(' · ') : 'Weekly check-in waiting for your reply',
