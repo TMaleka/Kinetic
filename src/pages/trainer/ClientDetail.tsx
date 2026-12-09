@@ -339,7 +339,7 @@ export function ClientDetail() {
         ))}
       </div>
 
-      <div className={tab === 'overview' ? 'space-y-4' : 'hidden'}>
+      <div className={tab === 'overview' ? 'flex flex-col gap-5' : 'hidden'}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Tile
               label="Adherence"
@@ -409,7 +409,7 @@ export function ClientDetail() {
           )}
       </div>
 
-      <div className={tab === 'progress' ? 'space-y-4' : 'hidden'}>
+      <div className={tab === 'progress' ? 'flex flex-col gap-5' : 'hidden'}>
           <SectionCard title="Starting point and now" subtitle="Body measurements">
             {bodyMetrics.length ? (
               <div className="grid gap-2 sm:grid-cols-3">
@@ -446,7 +446,7 @@ export function ClientDetail() {
           )}
       </div>
 
-      <div className={tab === 'training' ? 'space-y-4' : 'hidden'}>
+      <div className={tab === 'training' ? 'flex flex-col gap-5' : 'hidden'}>
           <SectionCard title="Assigned plans" subtitle={`${completedSessions} workouts completed · ${upcoming.length} upcoming`}>
             {plans.length > 0 ? (
               <div className="space-y-2">
