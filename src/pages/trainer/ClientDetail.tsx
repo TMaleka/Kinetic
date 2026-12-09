@@ -528,7 +528,7 @@ export function ClientDetail() {
 
       {clientId && (
         <div className={tab === 'checkins' ? '' : 'hidden'}>
-          <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} onChange={loadData} />
+          <TrainerCheckins clientId={clientId} clientName={client.full_name} clientPhone={client.phone} onChange={loadData} active={tab === 'checkins'} />
         </div>
       )}
 
