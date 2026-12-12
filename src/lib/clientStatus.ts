@@ -1,4 +1,5 @@
 import { addDays, adherence, parseLocalDate, toLocalISO, todayISO } from './queries'
+import { PROGRAMME_STATUS_LABEL, type ProgrammeView } from './programme'
 import { coachingInsights, exerciseStats, formatKg, formatSet, personalRecords, type Insight, type PersonalRecord, type SessionWithLogs } from './progress'
 import { checkinFlags, checkinTrendFlags, type WeeklyCheckin } from './checkins'
 import { goalLabel, intakeFromGoalRow } from './intake'
@@ -32,7 +33,7 @@ const INSIGHT_DAYS = 42
 
 export type GoalInfo = { id: string; label: string; status: string; row: any }
 
-export type AttentionReason = 'training' | 'checkin_review' | 'goal_review' | 'new_pb'
+export type AttentionReason = 'training' | 'checkin_review' | 'goal_review' | 'new_pb' | 'programme'
 
 export type AttentionItem = {
   key: string
@@ -63,6 +64,7 @@ export type ClientSnapshot = {
   nextWorkout: string | null
   checkinToReview: WeeklyCheckin | null
   attention: AttentionItem[]
+  programme: ProgrammeView | null
 }
 
 export const clientPath = (id: string, tab?: 'overview' | 'progress' | 'training' | 'checkins', extra = '') =>
@@ -102,6 +104,7 @@ export function buildClientSnapshot(input: {
   /** The trainer's agreed goal (trainer_client_links.goals), shown when the goal was adjusted. */
   linkGoal?: string | null
   lastProgressLog: string | null
+  programme?: ProgrammeView | null
 }): ClientSnapshot {
   const { id, name, sessions } = input
   const phone = input.phone ?? null
@@ -141,6 +144,17 @@ export function buildClientSnapshot(input: {
       title: 'Goal to approve', details: goal.label, to: '/trainer/insights#goal-reviews', cta: 'Review goal',
     })
   }
+  const prog = input.programme ?? null
+  if (prog && prog.status !== 'on_track') {
+    const label = PROGRAMME_STATUS_LABEL[prog.status]
+    attention.push({
+      key: `${id}:programme`, clientId: id, clientName: name, phone, reason: 'programme',
+      tone: prog.status === 'behind' ? 'alert' : prog.status === 'at_risk' ? 'action' : 'celebrate',
+      title: `Goal ${label.toLowerCase()} · week ${prog.week} of ${prog.weeks}`,
+      details: prog.overridden ? prog.overrideReason || label : prog.reasons[0] || label,
+      to: clientPath(id, 'overview'), cta: prog.status === 'ahead' ? 'Congratulate' : 'Review programme',
+    })
+  }
   if (week.prs.length) {
     attention.push({
       key: `${id}:pb`, clientId: id, clientName: name, phone, reason: 'new_pb', tone: 'celebrate',
@@ -170,6 +184,7 @@ export function buildClientSnapshot(input: {
     nextWorkout: sessions.filter((s) => s.scheduled_date >= today && s.status !== 'completed').map((s) => s.scheduled_date).sort()[0] ?? null,
     checkinToReview,
     attention,
+    programme: prog,
   }
 }
 

@@ -262,21 +262,25 @@ export async function scheduleSessionsFromPlan(
     const start = startDate ? parseLocalDate(startDate) : new Date()
     const sessionsToCreate = []
 
-    // Day N of the plan (sorted by day_order) is scheduled N-1 days after the start date
-    for (const [index, day] of planDays.entries()) {
-      const sessionDate = addDays(start, index)
-      const dateStr = toLocalISO(sessionDate)
+    // Goal programmes repeat their week (each day on its week_day) for `weeks` weeks.
+    // Other plans: day N (sorted by day_order) is scheduled N-1 days after the start date.
+    const { data: plan } = await supabase.from('workout_plans').select('*').eq('id', planId).maybeSingle()
+    const weeks = Number(plan?.weeks) || 0
+    const slots = weeks
+      ? Array.from({ length: weeks }, (_, w) => planDays.map((day, i) => ({ day, offset: w * 7 + (day.week_day ?? Math.min(i, 6)) }))).flat()
+      : planDays.map((day, i) => ({ day, offset: i }))
 
-      // Check if session already exists for this day
-      const { data: existingSession } = await supabase
-        .from('workout_sessions')
-        .select('id')
-        .eq('client_id', clientId)
-        .eq('plan_day_id', day.id)
-        .eq('scheduled_date', dateStr)
-        .maybeSingle()
+    const { data: existing, error: existingError } = await supabase
+      .from('workout_sessions')
+      .select('plan_day_id, scheduled_date')
+      .eq('client_id', clientId)
+      .in('plan_day_id', planDays.map((d) => d.id))
+    if (existingError) throw existingError
+    const taken = new Set((existing || []).map((s) => `${s.plan_day_id}:${s.scheduled_date}`))
 
-      if (!existingSession) {
+    for (const { day, offset } of slots) {
+      const dateStr = toLocalISO(addDays(start, offset))
+      if (!taken.has(`${day.id}:${dateStr}`)) {
         sessionsToCreate.push({
           plan_day_id: day.id,
           client_id: clientId,

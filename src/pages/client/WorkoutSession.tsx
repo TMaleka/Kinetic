@@ -16,8 +16,12 @@ type LogEntry = {
   set_number: number
   reps: number | null
   weight: number | null
+  distance_km?: number | null
+  duration_min?: number | null
   completed: boolean
 }
+
+const hasCardio = (l: LogEntry) => l.distance_km != null || l.duration_min != null
 
 export function WorkoutSession() {
   const { sessionId } = useParams<{ sessionId: string }>()
@@ -37,6 +41,8 @@ export function WorkoutSession() {
   const [allSessions, setAllSessions] = useState<SessionWithLogs[]>([])
   const [justFinished, setJustFinished] = useState(false)
   const [share, setShare] = useState<ShareRequest | null>(null)
+  const [cardioNames, setCardioNames] = useState<Set<string>>(new Set())
+  const [cardioTargets, setCardioTargets] = useState<Record<string, string>>({})
   const [useMockData] = useState(false) // Set to false for production
 
   useEffect(() => {
@@ -147,6 +153,9 @@ export function WorkoutSession() {
           .eq('session_id', sessionId)
           .order('set_number', { ascending: true })
 
+        const cardio = (exercises || []).filter((ex) => ex.target_distance_km != null || ex.target_duration_min != null)
+        setCardioNames(new Set(cardio.map((ex) => ex.name)))
+        setCardioTargets(Object.fromEntries(cardio.map((ex) => [ex.name, [ex.target_distance_km && `${ex.target_distance_km} km`, ex.target_duration_min && `${ex.target_duration_min} min`].filter(Boolean).join(' in ')])))
         if (existingLogs && existingLogs.length > 0) {
           setLogs(existingLogs)
         } else if (exercises && exercises.length > 0) {
@@ -157,8 +166,9 @@ export function WorkoutSession() {
               initialLogs.push({
                 exercise_name: ex.name,
                 set_number: setNum++,
-                reps: ex.target_reps,
-                weight: ex.target_weight || null,
+                reps: cardio.includes(ex) ? null : ex.target_reps,
+                weight: cardio.includes(ex) ? null : ex.target_weight || null,
+                ...(cardio.includes(ex) ? { distance_km: ex.target_distance_km ?? null, duration_min: ex.target_duration_min ?? null } : {}),
                 completed: false,
               })
             }
@@ -197,7 +207,8 @@ export function WorkoutSession() {
     const top = topSet(g.logs.filter((l) => l.completed))
     return prev && top && setBeats(top, prev.best) ? [{ name: g.name, set: top }] : []
   })
-  const currentHistory = currentExercise ? history.get(currentExercise.name.trim().toLowerCase()) : undefined
+  const currentIsCardio = !!currentExercise && (cardioNames.has(currentExercise.name) || currentLogs.some(hasCardio))
+  const currentHistory = currentExercise && !currentIsCardio ? history.get(currentExercise.name.trim().toLowerCase()) : undefined
   const currentTop = topSet(currentLogs.filter((l) => l.completed))
   const currentIsPB = !!(currentHistory && currentTop && setBeats(currentTop, currentHistory.best))
   const pbRowIndex = currentIsPB
@@ -236,8 +247,9 @@ export function WorkoutSession() {
       {
         exercise_name: currentExercise.name,
         set_number: maxSet + 1,
-        reps: exerciseLogs[0]?.reps ?? 10,
+        reps: exerciseLogs[0]?.reps ?? (currentIsCardio ? null : 10),
         weight: exerciseLogs[0]?.weight ?? null,
+        ...(currentIsCardio ? { distance_km: exerciseLogs[0]?.distance_km ?? null, duration_min: exerciseLogs[0]?.duration_min ?? null } : {}),
         completed: false,
       },
     ])
@@ -247,8 +259,10 @@ export function WorkoutSession() {
     const { error: deleteError } = await supabase.from('session_logs').delete().eq('session_id', sessionId)
     if (deleteError) throw deleteError
     if (logs.length > 0) {
+      const cardio = logs.some(hasCardio)
       const { error: insertError } = await supabase.from('session_logs').insert(
         logs.map((l) => ({
+          ...(cardio ? { distance_km: l.distance_km ?? null, duration_min: l.duration_min ?? null } : {}),
           session_id: sessionId,
           exercise_name: l.exercise_name,
           set_number: l.set_number,
@@ -520,12 +534,17 @@ export function WorkoutSession() {
         </div>
         <div className="flex items-center gap-2 text-sm text-[#64748b]">
           <Dumbbell className="size-4" />
-          {totalInExercise} sets
+          {totalInExercise} {currentIsCardio ? (totalInExercise === 1 ? 'effort' : 'efforts') : 'sets'}
         </div>
       </div>
 
       <div className="flex flex-wrap gap-3 text-sm">
-        {currentHistory ? (
+        {currentIsCardio ? (
+          <p className="text-xs text-[#64748b]">
+            {currentExercise && cardioTargets[currentExercise.name] ? `Target: ${cardioTargets[currentExercise.name]}. ` : ''}
+            Log the distance and time you actually did.
+          </p>
+        ) : currentHistory ? (
           <>
             <div className="rounded-xl bg-[#eef7fc] px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#1787c4]">Last time</p>
@@ -546,8 +565,8 @@ export function WorkoutSession() {
       <section className="card p-6">
         <div className="flex items-center justify-between border-b border-[#dceaf2] pb-3">
           <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] w-12">Set</span>
-          <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] flex-1">Reps</span>
-          <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] w-20">Weight</span>
+          <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] flex-1">{currentIsCardio ? 'Distance' : 'Reps'}</span>
+          <span className={`text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] ${currentIsCardio ? 'w-24 text-right' : 'w-20'}`}>{currentIsCardio ? 'Time' : 'Weight'}</span>
           <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94a3b8] w-12 text-right">Done</span>
         </div>
         
@@ -559,6 +578,34 @@ export function WorkoutSession() {
             }`}
           >
             <span className="w-12 text-lg font-semibold text-[#0f2a3a]">{log.set_number}</span>
+            {currentIsCardio ? (
+              <>
+                <div className="flex flex-1 items-baseline gap-1">
+                  <input
+                    type="number"
+                    step="0.1"
+                    aria-label="Distance in km"
+                    value={log.distance_km ?? ''}
+                    onChange={(e) => updateLog(idx, 'distance_km', e.target.value ? parseFloat(e.target.value) : null)}
+                    className="w-16 min-w-0 bg-transparent text-lg font-semibold text-[#0f2a3a] outline-none"
+                    placeholder="-"
+                  />
+                  <span className="text-[10px] text-[#64748b]">km</span>
+                </div>
+                <div className="flex w-24 items-baseline justify-end gap-1">
+                  <input
+                    type="number"
+                    aria-label="Time in minutes"
+                    value={log.duration_min ?? ''}
+                    onChange={(e) => updateLog(idx, 'duration_min', e.target.value ? parseFloat(e.target.value) : null)}
+                    className="w-14 min-w-0 bg-transparent text-right text-lg font-semibold text-[#0f2a3a] outline-none"
+                    placeholder="-"
+                  />
+                  <span className="text-[10px] text-[#64748b]">min</span>
+                </div>
+              </>
+            ) : (
+            <>
             <div className="flex-1 flex items-center gap-2">
               <input
                 type="number"
@@ -584,6 +631,8 @@ export function WorkoutSession() {
               />
               <span className="text-[10px] text-[#64748b] ml-1">kg</span>
             </div>
+            </>
+            )}
             <div className="w-12 text-right">
               <button
                 onClick={() => toggleComplete(idx)}

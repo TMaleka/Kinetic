@@ -7,6 +7,7 @@ import { Spinner, Hint } from '../../components/ui'
 import { createInvitation, fetchTrainerInvitations, cancelInvitation, sendInvitationEmail } from '../../lib/queries'
 import { dayLabel, type ClientStatus } from '../../lib/clientStatus'
 import { ClientInitials, StatusBadges } from '../../components/TrainerUI'
+import { ProgrammeStatusBadge } from '../../components/GoalProgramme'
 import { useTrainerOverview } from './trainerOverview'
 
 type Filter = 'all' | ClientStatus | 'improving'
@@ -253,6 +254,12 @@ export function TrainerClients() {
                     {c.goal ? `${c.goal.label}${c.goal.status === 'pending' ? ' · awaiting review' : ''}` : 'No goal yet'}
                   </p>
                   <div className="mt-1.5"><StatusBadges status={c.status} improving={c.improving} /></div>
+                  {c.programme && (
+                    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#475569]">
+                      <span className="truncate">{c.programme.started ? `Week ${c.programme.week} of ${c.programme.weeks}` : 'Programme not started'}</span>
+                      <ProgrammeStatusBadge p={c.programme} />
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">

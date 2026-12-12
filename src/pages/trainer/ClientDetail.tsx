@@ -17,6 +17,10 @@ import { nudgeMessage, whatsappLink, type NudgeReason } from '../../lib/reminder
 import { fetchCheckins, type WeeklyCheckin } from '../../lib/checkins'
 import { ADHERENCE_DAYS, buildClientSnapshot, dayLabel, goalStatusLabel } from '../../lib/clientStatus'
 import { AttentionRow, ClientInitials, SectionCard, StatusBadges } from '../../components/TrainerUI'
+import { MilestoneList, ProgrammeStatusBadge, TrainerProgrammeCard } from '../../components/GoalProgramme'
+import { fetchProgramme, type ProgrammeView } from '../../lib/programme'
+import { fetchGoalProgress, headlineMetric } from '../../lib/goalProgress'
+import { fetchGoalHistory } from '../../lib/activeGoal'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -50,6 +54,8 @@ export function ClientDetail() {
   const [checkins, setCheckins] = useState<WeeklyCheckin[]>([])
   const [goalRows, setGoalRows] = useState<any[]>([])
   const [lastGoalMetric, setLastGoalMetric] = useState<string | null>(null)
+  const [programme, setProgramme] = useState<ProgrammeView | null>(null)
+  const [goalPct, setGoalPct] = useState<number | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const tab: Tab = TABS.find((t) => t.id === searchParams.get('tab'))?.id ?? 'overview'
   const focusSession = searchParams.get('session')
@@ -116,11 +122,18 @@ export function ClientDetail() {
         .eq('client_id', clientId)
         .order('created_at', { ascending: false })
 
-      const [{ data: goalData }, { data: metricData }, checkinData] = await Promise.all([
+      const [{ data: goalData }, { data: metricData }, checkinData, programmeData, goalProgress] = await Promise.all([
         supabase.from('client_goals').select('*').eq('client_id', clientId).order('created_at', { ascending: false }),
         supabase.from('goal_metrics').select('logged_at').eq('client_id', clientId).order('logged_at', { ascending: false }).limit(1),
         fetchCheckins([clientId], 8).catch(() => null),
+        fetchProgramme(clientId).catch((err) => {
+          console.error('Programme failed to load:', err)
+          return null
+        }),
+        fetchGoalProgress(clientId).catch(() => null),
       ])
+      setProgramme(programmeData)
+      setGoalPct(goalProgress ? headlineMetric(goalProgress.defs, goalProgress.points)?.pct ?? null : null)
       setGoalRows(goalData || [])
       setLastGoalMetric(metricData?.[0]?.logged_at ?? null)
       setCheckins(checkinData || [])
@@ -166,11 +179,19 @@ export function ClientDetail() {
         .from('workout_plans')
         .update({ client_id: clientId })
         .eq('id', selectedPlan)
-        .select('id')
+        .select('*')
         .maybeSingle()
 
       if (updateError) throw updateError
       if (!updatedPlan) throw new Error('Plan could not be updated (not found or permission denied)')
+      if (updatedPlan.weeks) {
+        const { active } = await fetchGoalHistory(clientId).catch(() => ({ active: null as any }))
+        const { error: progError } = await supabase
+          .from('workout_plans')
+          .update({ start_date: startDate, goal_id: active?.id ?? null, status_override: null, status_override_reason: null, status_override_at: null })
+          .eq('id', selectedPlan)
+        if (progError) throw progError
+      }
 
       // Schedule sessions if requested
       if (scheduleSessions) {
@@ -251,6 +272,7 @@ export function ClientDetail() {
     goalRows,
     linkGoal: link?.goals,
     lastProgressLog: [measurements[measurements.length - 1]?.logged_at, lastGoalMetric].filter(Boolean).sort().pop() ?? null,
+    programme,
   })
   const goal = snapshot.goal
   const intake = goal ? { goal: goal.row.goal, status: goal.status, details: intakeFromGoalRow(goal.row) } : null
@@ -354,6 +376,8 @@ export function ClientDetail() {
             <Tile label="Streak" value={`${streak} ${streak === 1 ? 'day' : 'days'}`} detail="in a row with a workout" icon={Flame} />
           </div>
 
+          {programme && <TrainerProgrammeCard key={`${programme.plan.id}:${programme.status}:${programme.overrideReason}`} p={programme} goalPct={goalPct} onChange={loadData} />}
+
           <SectionCard title="Next coaching action">
             {snapshot.attention.length ? (
               <div className="space-y-2">{snapshot.attention.map((item) => <AttentionRow key={item.key} item={item} showName={false} />)}</div>
@@ -432,6 +456,11 @@ export function ClientDetail() {
               <p className="rounded-xl bg-[#eef7fc] p-4 text-sm text-[#64748b]">No measurements yet. Tap Log measurement to add a starting point.</p>
             )}
           </SectionCard>
+          {programme && (
+            <SectionCard title="Milestones" subtitle={`Planned vs actual · ${programme.plan.title}`} action={<ProgrammeStatusBadge p={programme} />}>
+              <MilestoneList p={programme} editable onChange={loadData} />
+            </SectionCard>
+          )}
           {clientId && <GoalTracker clientId={clientId} refreshKey={refreshKey} />}
           {clientId && <ProgressJourney clientId={clientId} viewer="trainer" refreshKey={refreshKey} />}
           <WeeklyActivityChart sessions={sessions} />
@@ -457,7 +486,7 @@ export function ClientDetail() {
                     <div className="grid size-9 place-items-center rounded-xl bg-[#d6f0e3] text-[#075a38]"><Dumbbell className="size-4" /></div>
                     <div className="flex-1">
                       <p className="text-sm font-semibold text-[#1e293b]">{plan.title}</p>
-                      <p className="text-xs text-[#64748b]">Assigned {formatDate(plan.updated_at || plan.created_at)}</p>
+                      <p className="text-xs text-[#64748b]">{plan.weeks ? `${plan.weeks}-week goal programme · ` : ''}Assigned {formatDate(plan.updated_at || plan.created_at)}</p>
                     </div>
                     <ChevronRight className="size-4 text-[#94a3b8]" />
                   </Link>

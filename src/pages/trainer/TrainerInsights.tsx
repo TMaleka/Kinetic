@@ -9,12 +9,50 @@ import { nudgeMessage, whatsappLink } from '../../lib/reminders'
 import { CHECKIN_QUESTIONS } from '../../lib/checkins'
 import { formatSet } from '../../lib/progress'
 import { clientPath } from '../../lib/clientStatus'
+import { PROGRAMME_STATUS_LABEL, PROGRAMME_STATUS_STYLE, type ProgrammeStatus } from '../../lib/programme'
+import { ProgrammeStatusBadge } from '../../components/GoalProgramme'
 import { lastWeekStart, thisWeekStart } from '../../lib/weeklySummary'
 import { CoachingInsights } from '../../components/CoachingInsights'
 import { TrainerWeeklyOverview } from '../../components/WeeklySummary'
 import { AttentionRow, ExpandableList, FeedRow, SectionCard } from '../../components/TrainerUI'
 import { TrainerGoalReview } from '../onboarding/TrainerGoalReview'
 import { useTrainerOverview, type TrainerOverview } from './trainerOverview'
+
+const STATUS_ORDER: ProgrammeStatus[] = ['behind', 'at_risk', 'on_track', 'ahead']
+
+function GoalProgress({ o }: { o: TrainerOverview }) {
+  if (!o.goals.total) return null
+  const rows = o.clients
+    .filter((c) => c.programme)
+    .sort((a, b) => STATUS_ORDER.indexOf(a.programme!.status) - STATUS_ORDER.indexOf(b.programme!.status))
+  return (
+    <SectionCard id="goal-progress" title="Goal progress" subtitle={`${o.goals.total} client${o.goals.total === 1 ? '' : 's'} on a goal programme`}>
+      <div className="grid grid-cols-4 gap-2 text-center">
+        {(['on_track', 'at_risk', 'behind', 'ahead'] as ProgrammeStatus[]).map((s) => (
+          <div key={s} className={`rounded-xl py-2 ${PROGRAMME_STATUS_STYLE[s]}`}>
+            <p className="font-display text-lg font-semibold">{o.goals[s]}</p>
+            <p className="text-[10px] font-semibold">{s === 'ahead' ? 'Ahead' : PROGRAMME_STATUS_LABEL[s]}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 space-y-2">
+        {rows.map((c) => {
+          const p = c.programme!
+          return (
+            <Link key={c.id} to={clientPath(c.id, 'overview')} className="block rounded-xl border border-[#e3eff6] p-3 transition hover:bg-[#eef7fc]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-sm font-semibold text-[#1e293b]">{c.name}</p>
+                <ProgrammeStatusBadge p={p} />
+              </div>
+              <p className="truncate text-xs text-[#475569]">{c.goal?.label || p.plan.title} · {p.started ? `week ${p.week} of ${p.weeks}` : 'not started'} · {p.completionPct}% of programme done</p>
+              <p className="line-clamp-2 text-xs text-[#64748b]">{p.overridden ? p.overrideReason || PROGRAMME_STATUS_LABEL[p.status] : p.reasons[0]}</p>
+            </Link>
+          )
+        })}
+      </div>
+    </SectionCard>
+  )
+}
 
 function CheckinTrends({ o }: { o: TrainerOverview }) {
   const { profile } = useAuth()
@@ -100,6 +138,8 @@ export function TrainerInsights() {
       {o.error && <p className="rounded-lg bg-[#fde3e6] px-4 py-3 text-sm text-[#f3263a]">{o.error}</p>}
 
       {profile && <TrainerWeeklyOverview trainerId={profile.id} />}
+
+      <GoalProgress o={o} />
 
       {o.attention.length > 0 && (
         <SectionCard title="Clients needing attention" subtitle="Most urgent first">

@@ -69,6 +69,16 @@ export function TrainerDashboard() {
           <HeroStat value={String(o.counts.onTrack)} label="on track" />
           <HeroStat value={String(o.counts.attention)} label="need attention" />
         </div>
+        {o.goals.total > 0 && (
+          <Link to="/trainer/insights#goal-progress" className="relative mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-white/10 px-3 py-2.5 text-[11px] text-white/80 hover:bg-white/15">
+            <span className="font-semibold uppercase tracking-wider text-[#68d6e8]">Goals</span>
+            <span><b className="text-white">{o.goals.on_track}</b> on track</span>
+            <span><b className="text-white">{o.goals.at_risk}</b> at risk</span>
+            <span><b className="text-white">{o.goals.behind}</b> behind</span>
+            <span><b className="text-white">{o.goals.ahead}</b> ahead</span>
+            <ChevronRight className="ml-auto size-3.5" />
+          </Link>
+        )}
       </section>
 
       <SectionCard

@@ -12,6 +12,7 @@ import { sendClientWeeklyRecap } from '../../components/WeeklySummary'
 import { exerciseHistory, fetchSessionsWithLogs, formatKg, formatSet, personalRecords, recordGain, setBeats, topSet, type PersonalRecord, type SessionWithLogs } from '../../lib/progress'
 import { summarizeWeek, thisWeekStart, weekDays, weekRangeLabel, type DayMark, type WeekSummary } from '../../lib/weeklySummary'
 import { fetchGoalProgress, headlineMetric } from '../../lib/goalProgress'
+import { fetchProgramme, PROGRAMME_STATUS_LABEL, PROGRAMME_STATUS_STYLE, type ProgrammeView } from '../../lib/programme'
 import { intakeFromGoalRow, goalLabel, type IntakeDetails } from '../../lib/intake'
 import type { MetricDef } from '../../lib/goalMetrics'
 import { pbShare, weekShare, workoutShare } from '../../lib/shareCard'
@@ -34,6 +35,7 @@ type HomeData = {
   days: { date: string; mark: DayMark }[]
   record: PersonalRecord | null
   goal: any
+  programme: ProgrammeView | null
   details: Partial<IntakeDetails> | null
   headline: Headline
   note: CoachNote | null
@@ -322,6 +324,16 @@ function YourGoal({ d }: { d: HomeData }) {
           </p>
         </div>
       </div>
+      {d.programme && (
+        <div className="mt-3 rounded-xl bg-[#f7fbfd] p-3 text-xs text-[#475569]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[#0f2a3a]">{d.programme.started ? `Week ${d.programme.week} of ${d.programme.weeks}` : `${d.programme.weeks}-week programme`}{d.programme.phase ? ` · ${d.programme.phase.name}` : ''}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${PROGRAMME_STATUS_STYLE[d.programme.status]}`}>{PROGRAMME_STATUS_LABEL[d.programme.status]}</span>
+          </div>
+          <p className="mt-1">{d.programme.completionPct}% of programme done · {d.programme.thisWeek.done}/{d.programme.thisWeek.planned} this week</p>
+          {d.programme.nextMilestone && <p className="mt-1">Next milestone, week {d.programme.nextMilestone.week}: <b className="text-[#0f2a3a]">{d.programme.nextMilestone.title}</b></p>}
+        </div>
+      )}
       {cells.length > 0 && (
         <div className="mt-3 grid gap-2 text-center" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
           {cells.map((c) => (
@@ -401,11 +413,15 @@ export function ClientDashboard() {
     setError('')
     try {
       const today = todayISO()
-      const [rows, { data: links }, goalProgress] = await Promise.all([
+      const [rows, { data: links }, goalProgress, programme] = await Promise.all([
         fetchSessionsWithLogs([profile.id]),
         supabase.from('trainer_client_links').select('trainer_id').eq('client_id', profile.id).eq('status', 'active'),
         fetchGoalProgress(profile.id).catch((err) => {
           console.error('Failed to load goal progress:', err)
+          return null
+        }),
+        fetchProgramme(profile.id).catch((err) => {
+          console.error('Failed to load programme:', err)
           return null
         }),
       ])
@@ -467,6 +483,7 @@ export function ClientDashboard() {
         days: weekDays(rows, thisWeek),
         record,
         goal,
+        programme,
         details: goal ? intakeFromGoalRow(goal) : null,
         headline: goalProgress ? headlineMetric(goalProgress.defs, goalProgress.points) : null,
         note,

@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Plus, Trash2, GripVertical, Save, Dumbbell, ChevronDown, ChevronUp, Calendar, X } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, GripVertical, Save, Dumbbell, ChevronDown, ChevronUp, Calendar, X, Flag } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { Spinner, Modal, Badge } from '../../components/ui'
-import { fetchTrainerClients, scheduleSessionsFromPlan, todayISO } from '../../lib/queries'
+import { addDays, fetchTrainerClients, parseLocalDate, scheduleSessionsFromPlan, todayISO } from '../../lib/queries'
+import { fetchGoalHistory } from '../../lib/activeGoal'
+import { intakeFromGoalRow } from '../../lib/intake'
+import { metricsForGoal, type MetricDef } from '../../lib/goalMetrics'
+import { MEASURE_LABEL, MEASURE_UNIT, type Milestone, type MilestoneMeasure, type Phase } from '../../lib/programme'
 import { createNotification } from '../../lib/notifications'
 
 type Day = {
@@ -12,6 +16,7 @@ type Day = {
   title: string
   day_order: number
   notes?: string
+  week_day?: number | null
   exercises: Exercise[]
 }
 
@@ -24,6 +29,26 @@ type Exercise = {
   rest_seconds: number
   notes?: string
   exercise_order: number
+  target_distance_km?: number | null
+  target_duration_min?: number | null
+}
+
+const isCardio = (ex: Exercise) => ex.target_distance_km != null || ex.target_duration_min != null
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+function suggestedPhases(weeks: number): Phase[] {
+  if (weeks < 4) return [{ name: 'Build', from: 1, to: weeks }]
+  const taper = weeks >= 8 ? Math.max(1, Math.round(weeks / 6)) : 1
+  const peak = Math.max(1, Math.round(weeks / 6))
+  const rest = weeks - taper - peak
+  const foundation = Math.ceil(rest / 2)
+  return [
+    { name: 'Foundation', from: 1, to: foundation },
+    { name: 'Development', from: foundation + 1, to: rest },
+    { name: 'Peak', from: rest + 1, to: rest + peak },
+    { name: 'Taper', from: rest + peak + 1, to: weeks },
+  ].filter((ph) => ph.to >= ph.from)
 }
 
 const EXERCISE_SUGGESTIONS = [
@@ -51,6 +76,25 @@ export function PlanBuilder() {
   const [selectedClient, setSelectedClient] = useState<string | null>(null)
   const [scheduleSessions, setScheduleSessions] = useState(true) // Auto-schedule by default
   const [startDate, setStartDate] = useState(todayISO())
+  const [isProgramme, setIsProgramme] = useState(false)
+  const [wasProgramme, setWasProgramme] = useState(false)
+  const [weeks, setWeeks] = useState(12)
+  const [startingPoint, setStartingPoint] = useState('')
+  const [phases, setPhases] = useState<Phase[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [planClientId, setPlanClientId] = useState<string | null>(null)
+  const [planStart, setPlanStart] = useState<string | null>(null)
+  const [goalRow, setGoalRow] = useState<any>(null)
+  const goalClient = isEdit ? planClientId : selectedClient
+
+  useEffect(() => {
+    setGoalRow(null)
+    if (!goalClient) return
+    fetchGoalHistory(goalClient).then(({ active }) => setGoalRow(active)).catch((err) => console.error(err))
+  }, [goalClient])
+
+  const goalMetrics: MetricDef[] = goalRow ? metricsForGoal(intakeFromGoalRow(goalRow), goalRow) : []
+  const programmeStart = isEdit ? planStart : selectedClient && scheduleSessions ? startDate : null
 
   useEffect(() => {
     if (planId) loadPlan()
@@ -78,6 +122,18 @@ export function PlanBuilder() {
       if (plan) {
         setTitle(plan.title)
         setDescription(plan.description || '')
+        setPlanClientId(plan.client_id)
+        setPlanStart(plan.start_date || null)
+        if (plan.weeks) {
+          setIsProgramme(true)
+          setWasProgramme(true)
+          setWeeks(plan.weeks)
+          setStartingPoint(plan.starting_point || '')
+          setPhases(plan.phases || [])
+          const { data: ms, error: msError } = await supabase.from('programme_milestones').select('*').eq('plan_id', planId).order('week')
+          if (msError) console.error(msError)
+          setMilestones(ms || [])
+        }
       }
 
       const { data: planDays } = await supabase
@@ -98,6 +154,7 @@ export function PlanBuilder() {
           title: pd.title,
           day_order: pd.day_order,
           notes: pd.notes,
+          week_day: pd.week_day ?? null,
           exercises: (exercises || []).map((ex) => ({
             id: ex.id,
             name: ex.name,
@@ -107,6 +164,8 @@ export function PlanBuilder() {
             rest_seconds: ex.rest_seconds,
             notes: ex.notes,
             exercise_order: ex.exercise_order,
+            target_distance_km: ex.target_distance_km ?? null,
+            target_duration_min: ex.target_duration_min ?? null,
           })),
         })
       }
@@ -124,6 +183,7 @@ export function PlanBuilder() {
       {
         title: `Day ${days.length + 1}`,
         day_order: days.length,
+        week_day: Math.min(days.length, 6),
         exercises: [],
       },
     ])
@@ -167,6 +227,17 @@ export function PlanBuilder() {
       alert('Please add at least one day to your workout plan')
       return
     }
+    if (isProgramme) {
+      if (!weeks || weeks < 1 || weeks > 52) return alert('Programme length must be between 1 and 52 weeks')
+      if (phases.some((ph) => !ph.name.trim() || ph.from < 1 || ph.to > weeks || ph.from > ph.to)) return alert(`Each phase needs a name and weeks between 1 and ${weeks}`)
+      if (milestones.some((m) => !m.title.trim() || m.week < 1 || m.week > weeks)) return alert(`Each milestone needs a title and a week between 1 and ${weeks}`)
+    }
+    const programmeFields = isProgramme
+      ? { weeks, phases: phases.length ? phases : null, starting_point: startingPoint.trim() || null }
+      : wasProgramme
+        ? { weeks: null, phases: null, starting_point: null, start_date: null, goal_id: null, status_override: null, status_override_reason: null, status_override_at: null }
+        : {}
+    const hasProgrammeColumns = isProgramme || wasProgramme
     setSaving(true)
     try {
       let currentPlanId = planId
@@ -174,7 +245,7 @@ export function PlanBuilder() {
       if (isEdit) {
         const { error: updateError } = await supabase
           .from('workout_plans')
-          .update({ title, description: description || null })
+          .update({ title, description: description || null, ...programmeFields, ...(isProgramme && planClientId && !planStart ? { start_date: todayISO(), goal_id: goalRow?.id ?? null } : {}) })
           .eq('id', planId)
         if (updateError) throw updateError
       } else {
@@ -186,6 +257,8 @@ export function PlanBuilder() {
             title,
             description: description || null,
             status: 'active',
+            ...programmeFields,
+            ...(isProgramme && selectedClient ? { start_date: scheduleSessions ? startDate : todayISO(), goal_id: goalRow?.id ?? null } : {}),
           })
           .select()
           .maybeSingle()
@@ -195,41 +268,43 @@ export function PlanBuilder() {
 
       if (!currentPlanId) throw new Error('Plan was not saved')
 
-      // Delete existing days and exercises if editing
-      if (isEdit) {
-        const { data: existingDays } = await supabase
-          .from('plan_days')
-          .select('id')
-          .eq('plan_id', currentPlanId)
-        for (const d of existingDays || []) {
-          await supabase.from('plan_exercises').delete().eq('plan_day_id', d.id)
-        }
-        await supabase.from('plan_days').delete().eq('plan_id', currentPlanId)
+      // Update days in place so scheduled sessions keep their link to the plan day
+      const { data: existingDays, error: existingError } = isEdit
+        ? await supabase.from('plan_days').select('id').eq('plan_id', currentPlanId)
+        : { data: [] as { id: string }[], error: null }
+      if (existingError) throw existingError
+      const keep = new Set(days.map((d) => d.id).filter(Boolean))
+      for (const d of existingDays || []) {
+        if (keep.has(d.id)) continue
+        const { error } = await supabase.from('plan_days').delete().eq('id', d.id)
+        if (error) throw error
       }
-
-      // Insert days and exercises
       const insertedDayIds: string[] = []
       for (const day of days) {
-        const { data: newDay, error: dayError } = await supabase
-          .from('plan_days')
-          .insert({
-            plan_id: currentPlanId,
-            title: day.title,
-            day_order: day.day_order,
-            notes: day.notes || null,
-          })
-          .select()
-          .maybeSingle()
-
-        if (dayError) throw dayError
-        if (!newDay) continue
-
-        insertedDayIds.push(newDay.id)
-
+        const row = {
+          plan_id: currentPlanId,
+          title: day.title,
+          day_order: day.day_order,
+          notes: day.notes || null,
+          ...(hasProgrammeColumns ? { week_day: isProgramme ? day.week_day ?? Math.min(day.day_order, 6) : null } : {}),
+        }
+        let dayId = day.id && (existingDays || []).some((d) => d.id === day.id) ? day.id : undefined
+        if (dayId) {
+          const { error } = await supabase.from('plan_days').update(row).eq('id', dayId)
+          if (error) throw error
+          const { error: delError } = await supabase.from('plan_exercises').delete().eq('plan_day_id', dayId)
+          if (delError) throw delError
+        } else {
+          const { data: newDay, error: dayError } = await supabase.from('plan_days').insert(row).select().maybeSingle()
+          if (dayError) throw dayError
+          if (!newDay) continue
+          dayId = newDay.id as string
+        }
+        insertedDayIds.push(dayId)
         if (day.exercises.length > 0) {
           const { error: exError } = await supabase.from('plan_exercises').insert(
             day.exercises.map((ex) => ({
-              plan_day_id: newDay.id,
+              plan_day_id: dayId,
               name: ex.name,
               target_sets: ex.target_sets,
               target_reps: ex.target_reps,
@@ -237,12 +312,37 @@ export function PlanBuilder() {
               rest_seconds: ex.rest_seconds,
               notes: ex.notes || null,
               exercise_order: ex.exercise_order,
+              ...(isCardio(ex) ? { target_distance_km: ex.target_distance_km ?? null, target_duration_min: ex.target_duration_min ?? null } : {}),
             })),
           )
           if (exError) throw exError
         }
       }
-
+      if (hasProgrammeColumns) {
+        const { data: oldMs, error: msError } = await supabase.from('programme_milestones').select('id').eq('plan_id', currentPlanId)
+        if (msError) throw msError
+        const keepMs = new Set(isProgramme ? milestones.map((m) => m.id).filter(Boolean) : [])
+        const drop = (oldMs || []).filter((m) => !keepMs.has(m.id)).map((m) => m.id)
+        if (drop.length) {
+          const { error } = await supabase.from('programme_milestones').delete().in('id', drop)
+          if (error) throw error
+        }
+        for (const m of isProgramme ? milestones : []) {
+          const row = {
+            plan_id: currentPlanId,
+            week: m.week,
+            title: m.title.trim(),
+            measure: m.measure,
+            exercise: ['distance', 'weight', 'duration'].includes(m.measure) ? m.exercise?.trim() || null : null,
+            metric_key: m.measure === 'goal_metric' ? m.metric_key || null : null,
+            target: m.target ?? null,
+            unit: m.unit || null,
+            lower_is_better: !!m.lower_is_better,
+          }
+          const { error } = m.id ? await supabase.from('programme_milestones').update(row).eq('id', m.id) : await supabase.from('programme_milestones').insert(row)
+          if (error) throw error
+        }
+      }
       // Schedule sessions if client is selected (required for client to see workouts)
       if (!isEdit && selectedClient && scheduleSessions && insertedDayIds.length > 0) {
         const result = await scheduleSessionsFromPlan(currentPlanId, selectedClient, profile.id, startDate)
@@ -383,11 +483,27 @@ export function PlanBuilder() {
         </div>
       </section>
 
+      <ProgrammeSection
+        enabled={isProgramme}
+        setEnabled={setIsProgramme}
+        weeks={weeks}
+        setWeeks={setWeeks}
+        startingPoint={startingPoint}
+        setStartingPoint={setStartingPoint}
+        phases={phases}
+        setPhases={setPhases}
+        milestones={milestones}
+        setMilestones={setMilestones}
+        goalRow={goalRow}
+        goalMetrics={goalMetrics}
+        hasClient={!!goalClient}
+        exerciseNames={[...new Set(days.flatMap((d) => d.exercises.map((e) => e.name)))]}
+      />
       <section>
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="font-display text-xl font-semibold text-[#0f2a3a]">Training days</h2>
-            <p className="mt-1 text-xs text-[#64748b]">Add exercises to each day</p>
+            <p className="mt-1 text-xs text-[#64748b]">{isProgramme ? `One programme week. It repeats for all ${weeks} weeks.` : 'Add exercises to each day'}</p>
           </div>
         </div>
         <div className="space-y-4">
@@ -412,6 +528,22 @@ export function PlanBuilder() {
                   className="flex-1 bg-transparent font-semibold text-[#0f2a3a] outline-none"
                   placeholder="Day title"
                 />
+                {isProgramme && (
+                  <select
+                    aria-label="Day of the week"
+                    value={day.week_day ?? Math.min(dayIndex, 6)}
+                    onChange={(e) => {
+                      const updated = [...days]
+                      updated[dayIndex].week_day = Number(e.target.value)
+                      setDays(updated)
+                    }}
+                    className="rounded-lg border border-[#d9e9f2] bg-white px-2 py-1 text-xs"
+                  >
+                    {Array.from({ length: 7 }, (_, o) => (
+                      <option key={o} value={o}>{programmeStart ? WEEKDAYS[addDays(parseLocalDate(programmeStart), o).getDay()] : `Day ${o + 1} of week`}</option>
+                    ))}
+                  </select>
+                )}
                 <span className="badge badge-lime">{day.exercises.length} exercises</span>
                 <button
                   onClick={() => removeDay(dayIndex)}
@@ -436,12 +568,52 @@ export function PlanBuilder() {
                           placeholder="Exercise name"
                         />
                         <button
+                          type="button"
+                          onClick={() => {
+                            const updated = [...days]
+                            const e = updated[dayIndex].exercises[exIndex]
+                            if (isCardio(e)) {
+                              e.target_distance_km = null
+                              e.target_duration_min = null
+                              e.target_sets = 3
+                              e.target_reps = 10
+                            } else {
+                              e.target_distance_km = 5
+                              e.target_duration_min = 30
+                              e.target_sets = 1
+                              e.target_reps = 0
+                              e.target_weight = 0
+                            }
+                            setDays(updated)
+                          }}
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${isCardio(ex) ? 'bg-[#e0f3fc] text-[#1787c4]' : 'bg-[#f1f5f9] text-[#64748b]'}`}
+                          title="Switch between strength (sets, reps, weight) and cardio (distance, time)"
+                        >
+                          {isCardio(ex) ? 'Cardio' : 'Strength'}
+                        </button>
+                        <button
                           onClick={() => removeExercise(dayIndex, exIndex)}
                           className="btn-ghost p-1"
                         >
                           <Trash2 size={14} className="text-[#f3263a]" />
                         </button>
                       </div>
+                      {isCardio(ex) ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-xs text-[#64748b]">Distance (km)</label>
+                          <input type="number" step="0.1" value={ex.target_distance_km ?? ''} onChange={(e) => updateExercise(dayIndex, exIndex, 'target_distance_km', e.target.value === '' ? null : parseFloat(e.target.value))} className="input py-1.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="text-xs text-[#64748b]">Time (min)</label>
+                          <input type="number" value={ex.target_duration_min ?? ''} onChange={(e) => updateExercise(dayIndex, exIndex, 'target_duration_min', e.target.value === '' ? null : parseFloat(e.target.value))} className="input py-1.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="text-xs text-[#64748b]">Pace</label>
+                          <p className="py-2 text-sm text-[#475569]">{ex.target_distance_km && ex.target_duration_min ? `${(ex.target_duration_min / ex.target_distance_km).toFixed(1)} min/km` : '—'}</p>
+                        </div>
+                      </div>
+                      ) : (
                       <div className="grid grid-cols-4 gap-2">
                         <div>
                           <label className="text-xs text-[#64748b]">Sets</label>
@@ -481,6 +653,7 @@ export function PlanBuilder() {
                           />
                         </div>
                       </div>
+                      )}
                     </div>
                   ))}
 
@@ -576,5 +749,128 @@ export function PlanBuilder() {
         </div>
       )}
     </div>
+  )
+}
+
+type ProgrammeProps = {
+  enabled: boolean
+  setEnabled: (v: boolean) => void
+  weeks: number
+  setWeeks: (v: number) => void
+  startingPoint: string
+  setStartingPoint: (v: string) => void
+  phases: Phase[]
+  setPhases: (v: Phase[]) => void
+  milestones: Milestone[]
+  setMilestones: (v: Milestone[]) => void
+  goalRow: any
+  goalMetrics: MetricDef[]
+  hasClient: boolean
+  exerciseNames: string[]
+}
+
+function ProgrammeSection(p: ProgrammeProps) {
+  const num = (v: string) => (v === '' ? 0 : parseInt(v) || 0)
+  const setPhase = (i: number, patch: Partial<Phase>) => p.setPhases(p.phases.map((ph, j) => (j === i ? { ...ph, ...patch } : ph)))
+  const setMilestone = (i: number, patch: Partial<Milestone>) => p.setMilestones(p.milestones.map((m, j) => (j === i ? { ...m, ...patch } : m)))
+  const changeMeasure = (i: number, measure: MilestoneMeasure) => {
+    const def = measure === 'goal_metric' ? p.goalMetrics[0] : undefined
+    setMilestone(i, {
+      measure,
+      unit: def?.unit ?? MEASURE_UNIT[measure] ?? '',
+      metric_key: def?.key ?? null,
+      lower_is_better: def?.lowerIsBetter ?? false,
+    })
+  }
+  return (
+    <section className="card p-6">
+      <label className="flex items-start gap-3">
+        <input type="checkbox" checked={p.enabled} onChange={(e) => p.setEnabled(e.target.checked)} className="mt-1 h-5 w-5 rounded" />
+        <span>
+          <span className="flex items-center gap-2 font-display text-xl font-semibold text-[#0f2a3a]"><Flag size={18} className="text-[#1787c4]" />Goal programme</span>
+          <span className="mt-1 block text-xs text-[#64748b]">A time-bound plan towards the client's goal, with phases and milestones to track progress against.</span>
+        </span>
+      </label>
+      {p.enabled && (
+        <div className="mt-6 space-y-5">
+          <div className="rounded-xl bg-[#eef7fc] p-3 text-sm">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#1787c4]">Client goal</p>
+            <p className="font-semibold text-[#0f2a3a]">
+              {p.goalRow ? p.goalRow.goal : p.hasClient ? 'This client has no goal yet. Ask them to set one in My goals.' : 'Linked when you assign the programme to a client.'}
+            </p>
+            {p.goalRow?.target_date && <p className="text-xs text-[#64748b]">Target date {p.goalRow.target_date}</p>}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+            <div>
+              <label className="label">Length (weeks)</label>
+              <input type="number" min={1} max={52} value={p.weeks || ''} onChange={(e) => p.setWeeks(num(e.target.value))} className="input" />
+            </div>
+            <div>
+              <label className="label">Starting point</label>
+              <textarea value={p.startingPoint} onChange={(e) => p.setStartingPoint(e.target.value)} rows={2} placeholder="e.g. Runs 5 km comfortably, 15 km a week, longest run 8 km" className="input resize-none" />
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="label mb-0">Phases</p>
+              <button type="button" onClick={() => p.setPhases(suggestedPhases(p.weeks || 1))} className="text-xs font-semibold text-[#1787c4]">Suggest phases</button>
+            </div>
+            <div className="space-y-2">
+              {p.phases.map((ph, i) => (
+                <div key={i} className="grid grid-cols-[1fr_3.5rem_3.5rem_auto] items-center gap-2">
+                  <input value={ph.name} onChange={(e) => setPhase(i, { name: e.target.value })} placeholder="Phase name" className="input py-1.5 text-sm" />
+                  <input type="number" aria-label="From week" value={ph.from || ''} onChange={(e) => setPhase(i, { from: num(e.target.value) })} className="input px-2 py-1.5 text-sm" />
+                  <input type="number" aria-label="To week" value={ph.to || ''} onChange={(e) => setPhase(i, { to: num(e.target.value) })} className="input px-2 py-1.5 text-sm" />
+                  <button type="button" onClick={() => p.setPhases(p.phases.filter((_, j) => j !== i))} className="btn-ghost p-1.5" aria-label="Remove phase"><Trash2 size={14} className="text-[#f3263a]" /></button>
+                </div>
+              ))}
+              {p.phases.length > 0 && <p className="text-[11px] text-[#94a3b8]">Name · from week · to week</p>}
+              <button type="button" onClick={() => { const last = p.phases[p.phases.length - 1]; const from = last ? last.to + 1 : 1; p.setPhases([...p.phases, { name: '', from, to: Math.min(p.weeks, from + 3) }]) }} className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#d9e9f2] py-2 text-xs text-[#64748b] hover:border-[#68d6e8]">
+                <Plus size={14} />Add phase
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <p className="label">Milestones</p>
+            <div className="space-y-3">
+              {p.milestones.map((m, i) => (
+                <div key={m.id || i} className="space-y-2 rounded-xl border border-[#e3eff6] p-3">
+                  <div className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2">
+                    <input type="number" aria-label="Week" value={m.week || ''} onChange={(e) => setMilestone(i, { week: num(e.target.value) })} placeholder="Week" className="input px-2 py-1.5 text-sm" />
+                    <input value={m.title} onChange={(e) => setMilestone(i, { title: e.target.value })} placeholder="e.g. Complete a 15 km long run" className="input py-1.5 text-sm" />
+                    <button type="button" onClick={() => p.setMilestones(p.milestones.filter((_, j) => j !== i))} className="btn-ghost p-1.5" aria-label="Remove milestone"><Trash2 size={14} className="text-[#f3263a]" /></button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <select value={m.measure} onChange={(e) => changeMeasure(i, e.target.value as MilestoneMeasure)} className="input py-1.5 text-sm">
+                      {(Object.keys(MEASURE_LABEL) as MilestoneMeasure[]).filter((k) => k !== 'goal_metric' || p.goalMetrics.length).map((k) => <option key={k} value={k}>{MEASURE_LABEL[k]}</option>)}
+                    </select>
+                    {['distance', 'weight', 'duration'].includes(m.measure) ? (
+                      <input list="programme-exercises" value={m.exercise || ''} onChange={(e) => setMilestone(i, { exercise: e.target.value })} placeholder="Exercise (any if blank)" className="input py-1.5 text-sm" />
+                    ) : m.measure === 'goal_metric' ? (
+                      <select value={m.metric_key || ''} onChange={(e) => { const def = p.goalMetrics.find((d) => d.key === e.target.value); setMilestone(i, { metric_key: e.target.value, unit: def?.unit || '', lower_is_better: def?.lowerIsBetter ?? false }) }} className="input py-1.5 text-sm">
+                        {p.goalMetrics.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+                      </select>
+                    ) : <span />}
+                    <input type="number" step="any" value={m.target ?? ''} onChange={(e) => setMilestone(i, { target: e.target.value === '' ? null : parseFloat(e.target.value) })} placeholder="Planned result" className="input py-1.5 text-sm" />
+                    <input value={m.unit || ''} onChange={(e) => setMilestone(i, { unit: e.target.value })} placeholder="Unit" className="input py-1.5 text-sm" />
+                  </div>
+                  {(m.measure === 'duration' || m.measure === 'goal_metric' || m.measure === 'manual') && (
+                    <label className="flex items-center gap-2 text-xs text-[#475569]">
+                      <input type="checkbox" checked={!!m.lower_is_better} onChange={(e) => setMilestone(i, { lower_is_better: e.target.checked })} />Lower is better (e.g. a faster time or lower weight)
+                    </label>
+                  )}
+                </div>
+              ))}
+              <datalist id="programme-exercises">{p.exerciseNames.map((n) => <option key={n} value={n} />)}</datalist>
+              <button type="button" onClick={() => p.setMilestones([...p.milestones, { week: Math.min(p.weeks || 1, (p.milestones[p.milestones.length - 1]?.week || 0) + 4), title: '', measure: 'distance', unit: 'km', exercise: '', target: null }])} className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#d9e9f2] py-2 text-xs text-[#64748b] hover:border-[#68d6e8]">
+                <Plus size={14} />Add milestone
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
