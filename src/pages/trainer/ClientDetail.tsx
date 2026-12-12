@@ -173,6 +173,7 @@ export function ClientDetail() {
   const handleAssignPlan = async () => {
     if (!selectedPlan || !clientId || !profile) return
     setScheduling(true)
+    const previous = availablePlans.find((p) => p.id === selectedPlan)
     try {
       // Update plan to assign to client
       const { data: updatedPlan, error: updateError } = await supabase
@@ -191,8 +192,10 @@ export function ClientDetail() {
           .update({ start_date: startDate, goal_id: active?.id ?? null, status_override: null, status_override_reason: null, status_override_at: null })
           .eq('id', selectedPlan)
         if (progError) throw progError
-        const { error: msError } = await supabase.from('programme_milestones').update({ actual: null, actual_at: null }).eq('plan_id', selectedPlan)
-        if (msError) throw msError
+        if (previous?.client_id !== clientId || previous?.start_date !== startDate) {
+          const { error: msError } = await supabase.from('programme_milestones').update({ actual: null, actual_at: null }).eq('plan_id', selectedPlan)
+          if (msError) throw msError
+        }
       }
 
       // Schedule sessions if requested
