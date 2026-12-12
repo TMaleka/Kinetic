@@ -356,8 +356,11 @@ export function PlanBuilder() {
         }
       }
 
-      if (isEdit && isProgramme && planClientId && planStart) {
-        const result = await scheduleSessionsFromPlan(currentPlanId, planClientId, profile.id, planStart, { prune: true })
+      const { count: scheduled } = isEdit && isProgramme && planClientId && planStart
+        ? await supabase.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('client_id', planClientId).in('plan_day_id', insertedDayIds)
+        : { count: 0 }
+      if (scheduled) {
+        const result = await scheduleSessionsFromPlan(currentPlanId, planClientId!, profile.id, planStart!, { prune: true })
         if (!result.success) alert(`Warning: The client's schedule could not be updated. Error: ${result.message}`)
       }
 
