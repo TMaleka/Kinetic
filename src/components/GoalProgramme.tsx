@@ -80,10 +80,11 @@ function MilestoneRow({ m, editable, onChange }: { m: MilestoneView; editable?: 
   const [saving, setSaving] = useState(false)
   const [label, cls] = STATE_LABEL[m.state]
   const save = async () => {
-    if (!m.id) return
+    const next = value === '' ? null : Number(value)
+    if (!m.id || next === (m.actual ?? null)) return
     setSaving(true)
     try {
-      await recordMilestoneActual(m.id, value === '' ? null : Number(value))
+      await recordMilestoneActual(m.id, next)
       onChange?.()
     } catch (err: any) {
       alert(`Could not save result: ${err?.message || 'Unknown error'}`)
