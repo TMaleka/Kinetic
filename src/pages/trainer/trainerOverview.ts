@@ -5,6 +5,7 @@ import { addDays, toLocalISO, todayISO } from '../../lib/queries'
 import { fetchCheckins, type WeeklyCheckin } from '../../lib/checkins'
 import { fetchSessionsWithLogs, formatSet, type PersonalRecord, type SessionWithLogs } from '../../lib/progress'
 import { thisWeekStart } from '../../lib/weeklySummary'
+import { fetchProgrammes } from '../../lib/programme'
 import { sendTrainerWeeklyRecap } from '../../components/WeeklySummary'
 import {
   buildClientSnapshot,
@@ -75,7 +76,7 @@ export function useTrainerOverview() {
       }
 
       const since = toLocalISO(addDays(new Date(), -FEED_DAYS))
-      const [rows, checkinRows, goals, measurements, metrics, activity, feedback] = await Promise.all([
+      const [rows, checkinRows, goals, measurements, metrics, activity, feedback, programmes] = await Promise.all([
         fetchSessionsWithLogs(ids),
         fetchCheckins(ids, 500).catch((err) => {
           console.error('Check-ins failed to load:', err)
@@ -100,6 +101,10 @@ export function useTrainerOverview() {
           .gte('feedback_at', since)
           .order('feedback_at', { ascending: false })
           .limit(20),
+        fetchProgrammes(ids).catch((err) => {
+          console.error('Programmes failed to load:', err)
+          return {} as Awaited<ReturnType<typeof fetchProgrammes>>
+        }),
       ])
 
       const lastLog = new Map<string, string>()
@@ -126,6 +131,7 @@ export function useTrainerOverview() {
           goalRows: goalRows.filter((g: any) => g.client_id === l.client_id),
           linkGoal: l.goals,
           lastProgressLog: lastLog.get(l.client_id) ?? null,
+          programme: programmes[l.client_id] ?? null,
         })
       })
       snapshots.sort((a, b) => a.name.localeCompare(b.name))
@@ -203,6 +209,13 @@ export function useTrainerOverview() {
         onTrack: clients.filter((c) => c.status === 'on_track').length,
         improving: clients.filter((c) => c.improving).length,
         noPlan: clients.filter((c) => c.status === 'no_plan').length,
+      },
+      goals: {
+        total: clients.filter((c) => c.programme).length,
+        on_track: clients.filter((c) => c.programme?.status === 'on_track').length,
+        at_risk: clients.filter((c) => c.programme?.status === 'at_risk').length,
+        behind: clients.filter((c) => c.programme?.status === 'behind').length,
+        ahead: clients.filter((c) => c.programme?.status === 'ahead').length,
       },
       week: {
         start: weekStart,

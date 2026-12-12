@@ -246,6 +246,7 @@ export async function scheduleSessionsFromPlan(
   clientId: string,
   trainerId: string,
   startDate?: string,
+  opts: { prune?: boolean } = {},
 ) {
   try {
     // Fetch plan days
@@ -262,21 +263,27 @@ export async function scheduleSessionsFromPlan(
     const start = startDate ? parseLocalDate(startDate) : new Date()
     const sessionsToCreate = []
 
-    // Day N of the plan (sorted by day_order) is scheduled N-1 days after the start date
-    for (const [index, day] of planDays.entries()) {
-      const sessionDate = addDays(start, index)
-      const dateStr = toLocalISO(sessionDate)
+    // Goal programmes repeat their week (each day on its week_day) for `weeks` weeks.
+    // Other plans: day N (sorted by day_order) is scheduled N-1 days after the start date.
+    const { data: plan } = await supabase.from('workout_plans').select('*').eq('id', planId).maybeSingle()
+    const weeks = Number(plan?.weeks) || 0
+    const slots = weeks
+      ? Array.from({ length: weeks }, (_, w) => planDays.map((day, i) => ({ day, offset: w * 7 + (day.week_day ?? Math.min(i, 6)) }))).flat()
+      : planDays.map((day, i) => ({ day, offset: i }))
 
-      // Check if session already exists for this day
-      const { data: existingSession } = await supabase
-        .from('workout_sessions')
-        .select('id')
-        .eq('client_id', clientId)
-        .eq('plan_day_id', day.id)
-        .eq('scheduled_date', dateStr)
-        .maybeSingle()
+    const { data: existing, error: existingError } = await supabase
+      .from('workout_sessions')
+      .select('id, plan_day_id, scheduled_date, status')
+      .eq('client_id', clientId)
+      .in('plan_day_id', planDays.map((d) => d.id))
+    if (existingError) throw existingError
+    const taken = new Set((existing || []).map((s) => `${s.plan_day_id}:${s.scheduled_date}`))
 
-      if (!existingSession) {
+    for (const { day, offset } of slots) {
+      const dateStr = toLocalISO(addDays(start, offset))
+      // Edits only add workouts from today on, so a change can't create missed past sessions
+      if (opts.prune && dateStr < todayISO()) continue
+      if (!taken.has(`${day.id}:${dateStr}`)) {
         sessionsToCreate.push({
           plan_day_id: day.id,
           client_id: clientId,
@@ -285,6 +292,18 @@ export async function scheduleSessionsFromPlan(
           scheduled_date: dateStr,
           status: 'scheduled',
         })
+      }
+    }
+
+    // After a programme is edited, drop future untouched sessions that no longer fit its schedule
+    if (weeks && opts.prune) {
+      const wanted = new Set(slots.map(({ day, offset }) => `${day.id}:${toLocalISO(addDays(start, offset))}`))
+      const stale = (existing || [])
+        .filter((s) => s.status === 'scheduled' && s.scheduled_date >= todayISO() && !wanted.has(`${s.plan_day_id}:${s.scheduled_date}`))
+        .map((s) => s.id)
+      if (stale.length) {
+        const { error: pruneError } = await supabase.from('workout_sessions').delete().in('id', stale).eq('status', 'scheduled')
+        if (pruneError) throw pruneError
       }
     }
 

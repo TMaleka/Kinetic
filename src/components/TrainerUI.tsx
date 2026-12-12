@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Camera, ChevronRight, ClipboardCheck, Dumbbell, MessageCircle, MessageSquareText, Ruler, Target, TrendingDown, Trophy, UserPlus } from 'lucide-react'
+import { Camera, ChevronRight, Flag, ClipboardCheck, Dumbbell, MessageCircle, MessageSquareText, Ruler, Target, TrendingDown, Trophy, UserPlus } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { formatRelative, getInitials } from '../lib/queries'
 import { nudgeMessage, whatsappLink, type NudgeReason } from '../lib/reminders'
@@ -44,6 +44,7 @@ const ATTENTION_ICON: Record<AttentionItem['reason'], { icon: typeof Target; cls
   checkin_review: { icon: ClipboardCheck, cls: 'bg-[#fff1d6] text-[#b45309]' },
   goal_review: { icon: Target, cls: 'bg-[#e0f2fb] text-[#1787c4]' },
   new_pb: { icon: Trophy, cls: 'bg-[#d6f0e3] text-[#075a38]' },
+  programme: { icon: Flag, cls: 'bg-[#fff4d6] text-[#a16207]' },
 }
 
 const NUDGE: Record<AttentionItem['reason'], NudgeReason> = {
@@ -51,6 +52,7 @@ const NUDGE: Record<AttentionItem['reason'], NudgeReason> = {
   checkin_review: 'checkin_flag',
   goal_review: 'general',
   new_pb: 'general',
+  programme: 'general',
 }
 
 export function AttentionRow({ item, showName = true }: { item: AttentionItem; showName?: boolean }) {

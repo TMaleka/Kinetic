@@ -7,6 +7,9 @@ import { intakeFromGoalRow } from '../../lib/intake'
 import { ClientIntakeSummary } from '../../components/ClientIntakeSummary'
 import { GoalTracker } from '../../components/GoalTracker'
 import { Spinner, Hint } from '../../components/ui'
+import { ClientProgrammeCard } from '../../components/GoalProgramme'
+import { fetchProgramme, type ProgrammeView } from '../../lib/programme'
+import { fetchGoalProgress, headlineMetric } from '../../lib/goalProgress'
 
 const STATUS: Record<string, [string, string]> = {
   pending: ['Waiting for trainer review', 'bg-[#fff4d6] text-[#a16207]'],
@@ -21,9 +24,15 @@ export function ClientGoals() {
   const [rows, setRows] = useState<any[]>([])
   const [active, setActive] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [programme, setProgramme] = useState<ProgrammeView | null>(null)
+  const [goalPct, setGoalPct] = useState<number | null>(null)
 
   useEffect(() => {
     if (!profile) return
+    fetchProgramme(profile.id).then(setProgramme).catch((err) => console.error('Failed to load programme:', err))
+    fetchGoalProgress(profile.id)
+      .then((g) => setGoalPct(headlineMetric(g.defs, g.points)?.pct ?? null))
+      .catch(() => setGoalPct(null))
     fetchGoalHistory(profile.id)
       .then(({ rows, active }) => {
         setRows(rows)
@@ -71,6 +80,7 @@ export function ClientGoals() {
               {details ? <ClientIntakeSummary details={details} /> : <p className="text-sm text-[#64748b]">Update your goals to add measurable targets, your deadline and what success looks like.</p>}
             </div>
           </section>
+          {programme && <ClientProgrammeCard p={programme} goalPct={goalPct} />}
           <GoalTracker clientId={profile.id} />
           <button onClick={() => navigate('/app/progress')} className="flex w-fit items-center gap-2 text-xs font-semibold text-[#1787c4]"><TrendingUp className="size-4" />See all progress</button>
         </>
