@@ -356,6 +356,11 @@ export function PlanBuilder() {
         }
       }
 
+      if (isEdit && isProgramme && planClientId && planStart) {
+        const result = await scheduleSessionsFromPlan(currentPlanId, planClientId, profile.id, planStart, { prune: true })
+        if (!result.success) alert(`Warning: The client's schedule could not be updated. Error: ${result.message}`)
+      }
+
       if (!isEdit && selectedClient) {
         await createNotification(
           selectedClient,

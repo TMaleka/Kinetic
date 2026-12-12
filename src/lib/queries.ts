@@ -246,6 +246,7 @@ export async function scheduleSessionsFromPlan(
   clientId: string,
   trainerId: string,
   startDate?: string,
+  opts: { prune?: boolean } = {},
 ) {
   try {
     // Fetch plan days
@@ -272,7 +273,7 @@ export async function scheduleSessionsFromPlan(
 
     const { data: existing, error: existingError } = await supabase
       .from('workout_sessions')
-      .select('plan_day_id, scheduled_date')
+      .select('id, plan_day_id, scheduled_date, status')
       .eq('client_id', clientId)
       .in('plan_day_id', planDays.map((d) => d.id))
     if (existingError) throw existingError
@@ -289,6 +290,18 @@ export async function scheduleSessionsFromPlan(
           scheduled_date: dateStr,
           status: 'scheduled',
         })
+      }
+    }
+
+    // After a programme is edited, drop future untouched sessions that no longer fit its schedule
+    if (weeks && opts.prune) {
+      const wanted = new Set(slots.map(({ day, offset }) => `${day.id}:${toLocalISO(addDays(start, offset))}`))
+      const stale = (existing || [])
+        .filter((s) => s.status === 'scheduled' && s.scheduled_date >= todayISO() && !wanted.has(`${s.plan_day_id}:${s.scheduled_date}`))
+        .map((s) => s.id)
+      if (stale.length) {
+        const { error: pruneError } = await supabase.from('workout_sessions').delete().in('id', stale)
+        if (pruneError) throw pruneError
       }
     }
 
