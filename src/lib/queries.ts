@@ -300,7 +300,7 @@ export async function scheduleSessionsFromPlan(
         .filter((s) => s.status === 'scheduled' && s.scheduled_date >= todayISO() && !wanted.has(`${s.plan_day_id}:${s.scheduled_date}`))
         .map((s) => s.id)
       if (stale.length) {
-        const { error: pruneError } = await supabase.from('workout_sessions').delete().in('id', stale)
+        const { error: pruneError } = await supabase.from('workout_sessions').delete().in('id', stale).eq('status', 'scheduled')
         if (pruneError) throw pruneError
       }
     }
