@@ -102,12 +102,20 @@ export function phaseFor(phases: Phase[] | null | undefined, week: number): Phas
 
 const norm = (s: string) => s.trim().toLowerCase()
 
-function milestoneValue(m: Milestone, sessions: ProgSession[], readings: Reading[]): number | null {
-  if (m.measure === 'manual') return m.actual ?? null
+const sessionDay = (s: ProgSession) => (s.completed_at ? toLocalISO(new Date(s.completed_at)) : s.scheduled_date)
+const readingDay = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : toLocalISO(new Date(iso)))
+
+/** Best result for a milestone, counting only results recorded on or before `until` when given. */
+function milestoneValue(m: Milestone, allSessions: ProgSession[], allReadings: Reading[], until?: string): number | null {
+  const sessions = until ? allSessions.filter((s) => sessionDay(s) <= until) : allSessions
+  const readings = until ? allReadings.filter((r) => readingDay(r.date) <= until) : allReadings
+  const manual = m.actual ?? null
+  const manualInTime = manual !== null && (!until || !m.actual_at || readingDay(m.actual_at) <= until) ? manual : null
+  if (m.measure === 'manual') return manualInTime
   if (m.measure === 'workouts') return sessions.filter((s) => s.status === 'completed').length
   if (m.measure === 'goal_metric') {
     const own = readings.filter((r) => r.metric === m.metric_key)
-    return own.length ? own[own.length - 1].value : m.actual ?? null
+    return own.length ? own[own.length - 1].value : manualInTime
   }
   const field = m.measure === 'distance' ? 'distance_km' : m.measure === 'duration' ? 'duration_min' : 'weight'
   const want = m.exercise ? norm(m.exercise) : ''
@@ -120,7 +128,7 @@ function milestoneValue(m: Milestone, sessions: ProgSession[], readings: Reading
       if (best === null || (m.lower_is_better ? v < best : v > best)) best = v
     }
   }
-  return best ?? m.actual ?? null
+  return best ?? manualInTime
 }
 
 export function evaluateProgramme(plan: any, milestones: Milestone[], sessions: ProgSession[], readings: Reading[], today = todayISO()): ProgrammeView {
@@ -145,12 +153,16 @@ export function evaluateProgramme(plan: any, milestones: Milestone[], sessions: 
     .sort((a, b) => a.week - b.week)
     .map((m) => {
       const dueDate = milestoneDue(startDate, m.week)
-      const value = milestoneValue(m, sessions, readings)
       const target = m.target ?? null
-      const met = target !== null && value !== null && (m.lower_is_better ? value <= target : value >= target)
-      const ratio = target === null || value === null || value === 0 ? 0 : m.lower_is_better ? target / value : value / target
+      const meets = (v: number | null) => target !== null && v !== null && (m.lower_is_better ? v <= target : v >= target)
       const isDue = dueDate < today
-      const state: MilestoneState = met ? (isDue ? 'met' : 'early') : !isDue ? 'upcoming' : ratio >= 0.9 ? 'close' : 'missed'
+      // Due milestones are judged on what was achieved by the due date; "early" means before the milestone's week.
+      const value = milestoneValue(m, sessions, readings, isDue ? dueDate : undefined)
+      const weekBefore = toLocalISO(addDays(parseLocalDate(dueDate), -7))
+      const ratio = target === null || value === null || value === 0 ? 0 : m.lower_is_better ? target / value : value / target
+      const state: MilestoneState = meets(value)
+        ? !isDue || meets(milestoneValue(m, sessions, readings, weekBefore)) ? 'early' : 'met'
+        : !isDue ? 'upcoming' : ratio >= 0.9 ? 'close' : 'missed'
       return { ...m, dueDate, value, state }
     })
 
