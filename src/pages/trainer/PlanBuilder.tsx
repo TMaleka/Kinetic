@@ -277,6 +277,10 @@ export function PlanBuilder() {
         ? await supabase.from('plan_days').select('id').eq('plan_id', currentPlanId)
         : { data: [] as { id: string }[], error: null }
       if (existingError) throw existingError
+      // Checked before days are replaced, since deleting a day unlinks its sessions
+      const { count: scheduled } = isEdit && isProgramme && planClientId && planStart && existingDays?.length
+        ? await supabase.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('client_id', planClientId).in('plan_day_id', existingDays.map((d) => d.id))
+        : { count: 0 }
       const keep = new Set(days.map((d) => d.id).filter(Boolean))
       for (const d of existingDays || []) {
         if (keep.has(d.id)) continue
@@ -356,9 +360,6 @@ export function PlanBuilder() {
         }
       }
 
-      const { count: scheduled } = isEdit && isProgramme && planClientId && planStart
-        ? await supabase.from('workout_sessions').select('id', { count: 'exact', head: true }).eq('client_id', planClientId).in('plan_day_id', insertedDayIds)
-        : { count: 0 }
       if (scheduled) {
         const result = await scheduleSessionsFromPlan(currentPlanId, planClientId!, profile.id, planStart!, { prune: true })
         if (!result.success) alert(`Warning: The client's schedule could not be updated. Error: ${result.message}`)
