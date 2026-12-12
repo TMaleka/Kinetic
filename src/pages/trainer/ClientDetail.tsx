@@ -191,6 +191,8 @@ export function ClientDetail() {
           .update({ start_date: startDate, goal_id: active?.id ?? null, status_override: null, status_override_reason: null, status_override_at: null })
           .eq('id', selectedPlan)
         if (progError) throw progError
+        const { error: msError } = await supabase.from('programme_milestones').update({ actual: null, actual_at: null }).eq('plan_id', selectedPlan)
+        if (msError) throw msError
       }
 
       // Schedule sessions if requested
