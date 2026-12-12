@@ -131,7 +131,11 @@ export function PlanBuilder() {
           setStartingPoint(plan.starting_point || '')
           setPhases(plan.phases || [])
           const { data: ms, error: msError } = await supabase.from('programme_milestones').select('*').eq('plan_id', planId).order('week')
-          if (msError) console.error(msError)
+          if (msError) {
+            alert(`Could not load this programme's milestones, so it can't be edited safely right now. Please try again. (${msError.message})`)
+            navigate('/trainer/plans')
+            return
+          }
           setMilestones(ms || [])
         }
       }
