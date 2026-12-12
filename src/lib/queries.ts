@@ -281,6 +281,8 @@ export async function scheduleSessionsFromPlan(
 
     for (const { day, offset } of slots) {
       const dateStr = toLocalISO(addDays(start, offset))
+      // Edits only add workouts from today on, so a change can't create missed past sessions
+      if (opts.prune && dateStr < todayISO()) continue
       if (!taken.has(`${day.id}:${dateStr}`)) {
         sessionsToCreate.push({
           plan_day_id: day.id,
