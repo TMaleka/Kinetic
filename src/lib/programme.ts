@@ -259,14 +259,20 @@ export async function fetchProgrammes(clientIds: string[]): Promise<Record<strin
   const dayPlan = new Map<string, string>((days || []).map((d) => [d.id, d.plan_id]))
   const sessions: (ProgSession & { plan_day_id: string })[] = []
   const dayIds = [...dayPlan.keys()]
+  const PAGE = 500
   for (let i = 0; i < dayIds.length; i += 200) {
-    const { data, error: sErr } = await supabase
-      .from('workout_sessions')
-      .select('id, client_id, plan_day_id, scheduled_date, status, completed_at, session_logs(exercise_name, reps, weight, distance_km, duration_min, completed)')
-      .in('plan_day_id', dayIds.slice(i, i + 200))
-      .order('scheduled_date')
-    if (sErr) throw sErr
-    sessions.push(...((data || []) as any))
+    for (let from = 0; ; from += PAGE) {
+      const { data, error: sErr } = await supabase
+        .from('workout_sessions')
+        .select('id, client_id, plan_day_id, scheduled_date, status, completed_at, session_logs(exercise_name, reps, weight, distance_km, duration_min, completed)')
+        .in('plan_day_id', dayIds.slice(i, i + 200))
+        .order('scheduled_date')
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (sErr) throw sErr
+      sessions.push(...((data || []) as any))
+      if (!data || data.length < PAGE) break
+    }
   }
 
   const out: Record<string, ProgrammeView> = {}
