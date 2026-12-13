@@ -103,8 +103,8 @@ export function AppHeader({ role }: { role: Role }) {
           <Menu className="size-5" />
         </button>
       </div>
-      <button onClick={() => navigate(home)} className="font-display text-[22px] font-semibold tracking-tight text-[#0f2a3a]" aria-label="KineTic home">
-        kinetic<span className="text-[#f3263a]">.</span>
+      <button onClick={() => navigate(home)} className="font-display text-[23px] font-extrabold tracking-tight text-[#0f2a3a]" aria-label="KineTic home">
+        KineTic<span className="text-[#f3263a]">.</span>
       </button>
       <div className="flex justify-end">
         <NotificationBell role={role} />

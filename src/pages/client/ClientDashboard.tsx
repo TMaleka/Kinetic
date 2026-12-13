@@ -46,7 +46,7 @@ function sessionStats(s: SessionWithLogs, all: SessionWithLogs[]) {
   let volume = 0
   const byExercise = new Map<string, SessionWithLogs['session_logs']>()
   for (const log of s.session_logs || []) {
-    if (log.completed && (log.reps ?? 0) > 0) {
+    if (log.completed && ((log.reps ?? 0) > 0 || Number(log.distance_km) > 0 || Number(log.duration_min) > 0)) {
       sets++
       volume += (Number(log.weight) || 0) * (log.reps ?? 0)
     }
@@ -88,7 +88,7 @@ function SectionLink({ to, children }: { to: string; children: ReactNode }) {
 
 function ShareButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button onClick={onClick} className="flex items-center gap-1.5 rounded-full bg-[#fde3e6] px-3 py-1.5 text-xs font-semibold text-[#d01a2d] hover:bg-[#fbd0d5]">
+    <button onClick={onClick} className="flex items-center gap-1.5 rounded-full bg-[#e0f3fc] px-3 py-1.5 text-xs font-semibold text-[#1787c4] hover:bg-[#cdeafa]">
       <Share2 className="size-3.5" />{label}
     </button>
   )
@@ -102,9 +102,9 @@ function TodayHero({ d, onShare }: { d: HomeData; onShare: () => void }) {
   const dateLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-[#0f2a3a] via-[#0b4a43] to-[#075a38] px-5 pb-6 pt-5 text-white sm:px-8">
+    <section className="relative overflow-hidden bg-gradient-to-br from-[#0f2a3a] via-[#0e4f78] to-[#1787c4] px-5 pb-6 pt-5 text-white sm:px-8">
       <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-[#28a9e8]/30 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-[#f3263a]/20 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-[#68d6e8]/20 blur-2xl" />
       <div className="relative mx-auto max-w-xl">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#68d6e8]">{dateLabel}</p>
@@ -129,10 +129,10 @@ function TodayHero({ d, onShare }: { d: HomeData; onShare: () => void }) {
             <div className="mt-4 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-white/10 py-2.5"><p className="font-display text-xl font-bold">{d.sets}</p><p className="text-[10px] uppercase tracking-wider text-white/70">Sets</p></div>
               <div className="rounded-xl bg-white/10 py-2.5"><p className="font-display text-xl font-bold">{d.volume > 0 ? formatKg(d.volume) : '—'}</p><p className="text-[10px] uppercase tracking-wider text-white/70">Kg lifted</p></div>
-              <div className={`rounded-xl py-2.5 ${d.prs > 0 ? 'bg-[#f3263a]' : 'bg-white/10'}`}><p className="font-display text-xl font-bold">{d.prs}</p><p className="text-[10px] uppercase tracking-wider text-white/80">New PBs</p></div>
+              <div className={`rounded-xl py-2.5 ${d.prs > 0 ? 'bg-[#28a9e8]' : 'bg-white/10'}`}><p className="font-display text-xl font-bold">{d.prs}</p><p className="text-[10px] uppercase tracking-wider text-white/80">New PBs</p></div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={onShare} className="flex items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-3.5 text-sm font-bold text-white hover:bg-[#d01a2d]">
+              <button onClick={onShare} className="flex items-center justify-center gap-2 rounded-2xl bg-[#28a9e8] py-3.5 text-sm font-bold text-white hover:bg-[#1787c4]">
                 <Share2 className="size-4" />Share workout
               </button>
               <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="rounded-2xl bg-white/10 py-3.5 text-sm font-semibold text-white hover:bg-white/20">
@@ -151,7 +151,7 @@ function TodayHero({ d, onShare }: { d: HomeData; onShare: () => void }) {
               {d.exerciseCount > 0 ? `${plural(d.exerciseCount, 'exercise')} · ` : ''}
               {started ? 'In progress' : 'Not started'}
             </p>
-            <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f3263a] py-3.5 text-base font-bold text-white shadow-lg shadow-[#f3263a]/30 hover:bg-[#d01a2d]">
+            <button onClick={() => navigate(`/app/workouts/${s.id}`)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#28a9e8] py-3.5 text-base font-bold text-white shadow-lg shadow-[#28a9e8]/30 hover:bg-[#1787c4]">
               <Play className="size-5" fill="currentColor" />{started ? 'Continue workout' : 'Start workout'}
             </button>
           </div>
@@ -173,7 +173,7 @@ function TodayHero({ d, onShare }: { d: HomeData; onShare: () => void }) {
                 See my schedule
               </button>
             ) : (
-              <button onClick={() => navigate('/app/profile')} className="mt-4 w-full rounded-2xl bg-[#f3263a] py-3.5 text-sm font-bold text-white hover:bg-[#d01a2d]">
+              <button onClick={() => navigate('/app/profile')} className="mt-4 w-full rounded-2xl bg-[#28a9e8] py-3.5 text-sm font-bold text-white hover:bg-[#1787c4]">
                 View invitations
               </button>
             )}
@@ -274,9 +274,9 @@ function LatestAchievement({ d, onShare }: { d: HomeData; onShare: () => void })
   return (
     <Section title="Latest achievement" action={<ShareButton onClick={onShare} label="Share" />}>
       <div className="flex items-center gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-[#fde3e6] text-[#f3263a]"><Trophy className="size-5" /></div>
+        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-[#e0f3fc] text-[#1787c4]"><Trophy className="size-5" /></div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-[#f3263a]">New personal best · {dayLabel(r.date)}</p>
+          <p className="text-xs font-semibold text-[#1787c4]">New personal best · {dayLabel(r.date)}</p>
           <p className="truncate font-display text-lg font-semibold text-[#0f2a3a]">{r.name}</p>
           <p className="text-sm text-[#0f2a3a]"><b>{formatSet(r.set)}</b> <span className="text-xs text-[#64748b]">· up from {formatSet(r.previous)}</span></p>
         </div>
@@ -348,7 +348,7 @@ function YourGoal({ d }: { d: HomeData }) {
         <p className="mt-3 text-sm font-semibold text-[#075a38]">Target reached. Talk to your trainer about what's next.</p>
       ) : h?.pct !== null && h?.pct !== undefined ? (
         <div className="mt-3">
-          <div className="h-2 rounded-full bg-[#e0f3fc]"><div className="h-2 rounded-full bg-gradient-to-r from-[#28a9e8] to-[#075a38]" style={{ width: `${h.pct}%` }} /></div>
+          <div className="h-2 rounded-full bg-[#e0f3fc]"><div className="h-2 rounded-full bg-gradient-to-r from-[#68d6e8] to-[#28a9e8]" style={{ width: `${h.pct}%` }} /></div>
           <p className="mt-1 text-xs text-[#64748b]">{h.pct}% of the way there</p>
         </div>
       ) : h && h.count === 0 ? (

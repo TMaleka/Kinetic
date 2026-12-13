@@ -79,8 +79,8 @@ export function PrivacyPage() {
       <div className="mx-auto max-w-2xl">
         <Link to="/auth" className="mb-8 inline-flex items-center gap-2.5">
           <BrandMark />
-          <span className="font-display text-[19px] font-semibold tracking-tight text-[#0f2a3a]">
-            kinetic<span className="text-[#f3263a]">.</span>
+          <span className="font-display text-[19px] font-extrabold tracking-tight text-[#0f2a3a]">
+            KineTic<span className="text-[#f3263a]">.</span>
           </span>
         </Link>
         <div className="card p-6 sm:p-8">

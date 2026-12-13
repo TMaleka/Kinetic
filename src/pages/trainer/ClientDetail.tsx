@@ -348,7 +348,7 @@ export function ClientDetail() {
         <button onClick={() => setShowAddMeasurement(true)} className={actionClass}>
           <Scale className="size-4 text-[#1787c4]" />Log measurement
         </button>
-        <button onClick={handleOpenAssignPlan} className="flex items-center justify-center gap-1.5 rounded-xl bg-[#f3263a] px-2 py-2.5 text-xs font-semibold text-white hover:bg-[#d91f31]">
+        <button onClick={handleOpenAssignPlan} className="flex items-center justify-center gap-1.5 rounded-xl bg-[#28a9e8] px-2 py-2.5 text-xs font-semibold text-white hover:bg-[#1787c4]">
           <Plus className="size-4" />Assign workout
         </button>
       </div>
@@ -360,7 +360,7 @@ export function ClientDetail() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`relative rounded-xl py-2 text-xs font-semibold transition ${tab === t.id ? 'bg-[#075a38] text-white' : 'text-[#64748b] hover:bg-[#eef7fc]'}`}
+            className={`relative rounded-xl py-2 text-xs font-semibold transition ${tab === t.id ? 'bg-[#28a9e8] text-white' : 'text-[#64748b] hover:bg-[#eef7fc]'}`}
           >
             {t.label}
             {t.id === 'checkins' && snapshot.checkinToReview && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-[#f3263a]" />}

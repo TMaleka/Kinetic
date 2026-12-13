@@ -54,7 +54,7 @@ export function summarizeWeek(sessions: SessionWithLogs[], start: string): WeekS
   let volume = 0
   for (const s of done) {
     for (const log of s.session_logs || []) {
-      if (!log.completed || !(log.reps ?? 0)) continue
+      if (!log.completed || !((log.reps ?? 0) > 0 || Number(log.distance_km) > 0 || Number(log.duration_min) > 0)) continue
       sets++
       volume += (Number(log.weight) || 0) * (log.reps ?? 0)
     }

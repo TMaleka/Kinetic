@@ -154,7 +154,7 @@ export function TrainerClients() {
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">Clients</h1>
           <p className="mt-2 text-sm text-[#64748b]">{clients.length} {clients.length === 1 ? 'person' : 'people'} in your coaching practice.</p>
         </div>
-        <button onClick={() => setShowAdd(true)} className="flex w-fit items-center gap-2 rounded-xl bg-[#f3263a] px-4 py-3 text-xs font-semibold text-white">
+        <button onClick={() => setShowAdd(true)} className="flex w-fit items-center gap-2 rounded-xl bg-[#28a9e8] px-4 py-3 text-xs font-semibold text-white">
           <Plus className="size-4" />Invite client
         </button>
       </div>

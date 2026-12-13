@@ -85,8 +85,8 @@ export function AuthPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <BrandMark size={64} className="mx-auto mb-4" />
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#0f2a3a]">
-            kinetic<span className="text-[#f3263a]">.</span>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#0f2a3a]">
+            KineTic<span className="text-[#f3263a]">.</span>
           </h1>
           <p className="mt-2 font-display text-lg font-semibold text-[#1787c4]">Every workout moves you forward.</p>
           <p className="mx-auto mt-2 max-w-sm text-sm text-[#64748b]">
@@ -244,7 +244,7 @@ export function AuthPage() {
         {mode === 'forgot' ? (
           <p className="text-center text-sm text-[#64748b] mt-6">
             Remembered it?{' '}
-            <button type="button" onClick={() => { setMode('signin'); setError(''); setNotice('') }} className="text-[#f3263a] font-semibold hover:underline">
+            <button type="button" onClick={() => { setMode('signin'); setError(''); setNotice('') }} className="text-[#1787c4] font-semibold hover:underline">
               Back to sign in
             </button>
           </p>
@@ -259,7 +259,7 @@ export function AuthPage() {
               setMode(mode === 'signup' ? 'signin' : 'signup')
               setError('')
             }}
-            className="text-[#f3263a] font-semibold hover:underline"
+            className="text-[#1787c4] font-semibold hover:underline"
           >
             {mode === 'signup' ? 'Sign in' : 'Sign up'}
           </button>

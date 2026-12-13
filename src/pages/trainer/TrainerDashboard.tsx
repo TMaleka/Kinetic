@@ -54,7 +54,7 @@ export function TrainerDashboard() {
         <p className="mt-1 text-sm text-[#475569]">{summary}</p>
       </div>
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#075a38] via-[#0b4a43] to-[#0f2a3a] p-5 text-white shadow-lg shadow-[#075a38]/20">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1787c4] via-[#0e4f78] to-[#0f2a3a] p-5 text-white shadow-lg shadow-[#1787c4]/20">
         <div className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full bg-[#68d6e8]/20 blur-2xl" />
         <div className="relative flex items-end justify-between">
           <div>
@@ -116,7 +116,7 @@ export function TrainerDashboard() {
           <WeekStat value={w.checkedIn !== null ? `${w.checkedIn}/${o.counts.active}` : '—'} label="check-ins" />
           <WeekStat value={String(w.pbs)} label="personal bests" />
         </div>
-        <Link to="/trainer/insights" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#f3263a] py-3 text-sm font-semibold text-white hover:bg-[#d91f31]">
+        <Link to="/trainer/insights" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#28a9e8] py-3 text-sm font-semibold text-white hover:bg-[#1787c4]">
           View full insights<ChevronRight className="size-4" />
         </Link>
       </SectionCard>
