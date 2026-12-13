@@ -6,6 +6,8 @@ export type SetLog = {
   set_number: number
   reps: number | null
   weight: number | null
+  distance_km?: number | null
+  duration_min?: number | null
   completed: boolean
 }
 
@@ -34,7 +36,7 @@ export type ExerciseStat = {
 
 export type WeekBucket = { weekStart: string; due: number; done: number }
 
-const SESSION_FIELDS = 'id, client_id, title, scheduled_date, status, completed_at, session_logs(exercise_name, set_number, reps, weight, completed)'
+const SESSION_FIELDS = 'id, client_id, title, scheduled_date, status, completed_at, session_logs(exercise_name, set_number, reps, weight, distance_km, duration_min, completed)'
 
 export async function fetchSessionsWithLogs(clientIds: string[], sinceISO?: string): Promise<SessionWithLogs[]> {
   if (clientIds.length === 0) return []

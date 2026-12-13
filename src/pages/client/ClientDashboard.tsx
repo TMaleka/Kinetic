@@ -46,7 +46,7 @@ function sessionStats(s: SessionWithLogs, all: SessionWithLogs[]) {
   let volume = 0
   const byExercise = new Map<string, SessionWithLogs['session_logs']>()
   for (const log of s.session_logs || []) {
-    if (log.completed && (log.reps ?? 0) > 0) {
+    if (log.completed && ((log.reps ?? 0) > 0 || Number(log.distance_km) > 0 || Number(log.duration_min) > 0)) {
       sets++
       volume += (Number(log.weight) || 0) * (log.reps ?? 0)
     }
