@@ -156,7 +156,7 @@ export function ClientProfile() {
                 <button
                   onClick={() => handleAcceptInvitation(invitation.id)}
                   disabled={accepting === invitation.id}
-                  className="flex items-center gap-2 rounded-xl bg-[#f3263a] px-4 py-3 text-xs font-semibold text-white"
+                  className="flex items-center gap-2 rounded-xl bg-[#28a9e8] px-4 py-3 text-xs font-semibold text-white"
                 >
                   {accepting === invitation.id ? 'Accepting...' : 'Accept'}
                 </button>

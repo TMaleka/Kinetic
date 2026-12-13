@@ -62,7 +62,7 @@ export function PhaseBar({ p }: { p: ProgrammeView }) {
         {phases.map((ph, i) => (
           <div
             key={i}
-            className={`flex items-center justify-center truncate px-1 ${p.phase?.name === ph.name ? 'bg-[#075a38] text-white' : 'bg-[#e0f3fc] text-[#1787c4]'} ${i ? 'border-l border-white' : ''}`}
+            className={`flex items-center justify-center truncate px-1 ${p.phase?.name === ph.name ? 'bg-[#28a9e8] text-white' : 'bg-[#e0f3fc] text-[#1787c4]'} ${i ? 'border-l border-white' : ''}`}
             style={{ width: `${((ph.to - ph.from + 1) / p.weeks) * 100}%` }}
             title={`Weeks ${ph.from}–${ph.to}`}
           >

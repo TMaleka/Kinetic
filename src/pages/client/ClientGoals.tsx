@@ -57,7 +57,7 @@ export function ClientGoals() {
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[#0f2a3a]">My goals</h1>
           <p className="mt-2 text-sm text-[#64748b]">What you're working towards. Update it any time — your trainer reviews every change.</p>
         </div>
-        <button onClick={() => navigate('/app/goals/edit')} className="flex w-fit items-center gap-2 rounded-xl bg-[#f3263a] px-4 py-3 text-xs font-semibold text-white">
+        <button onClick={() => navigate('/app/goals/edit')} className="flex w-fit items-center gap-2 rounded-xl bg-[#28a9e8] px-4 py-3 text-xs font-semibold text-white">
           <Pencil className="size-4" />{active ? 'Update my goals' : 'Set my goals'}
         </button>
       </div>

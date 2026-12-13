@@ -46,8 +46,8 @@ const font = (weight: number, size: number) => `${weight} ${size}px Inter, -appl
 function background(ctx: CanvasRenderingContext2D) {
   const bg = ctx.createLinearGradient(0, 0, W, H)
   bg.addColorStop(0, '#0f2a3a')
-  bg.addColorStop(0.55, '#075a38')
-  bg.addColorStop(1, '#0b6b8f')
+  bg.addColorStop(0.55, '#0e4f78')
+  bg.addColorStop(1, '#1787c4')
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, W, H)
 
@@ -60,27 +60,27 @@ function background(ctx: CanvasRenderingContext2D) {
   }
   glow(920, 260, 620, 'rgba(40,169,232,0.55)')
   glow(120, 1500, 700, 'rgba(104,214,232,0.35)')
-  glow(980, 1750, 420, 'rgba(243,38,58,0.45)')
+  glow(980, 1750, 420, 'rgba(40,169,232,0.45)')
 
   // Speed stripes: the "K" motif from the logo, moving forward.
   ctx.save()
   ctx.translate(W / 2, H / 2)
   ctx.rotate(-Math.PI / 7)
   for (let i = -8; i <= 8; i++) {
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(243,38,58,0.16)' : 'rgba(255,255,255,0.05)'
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(104,214,232,0.16)' : 'rgba(255,255,255,0.05)'
     ctx.fillRect(-1400, i * 150, 2800, i % 3 === 0 ? 18 : 6)
   }
   ctx.restore()
 }
 
 function brand(ctx: CanvasRenderingContext2D, label: string) {
-  ctx.font = font(700, 76)
+  ctx.font = font(800, 80)
   ctx.textAlign = 'left'
-  const brandX = W / 2 - ctx.measureText('kinetic.').width / 2
+  const brandX = W / 2 - ctx.measureText('KineTic.').width / 2
   ctx.fillStyle = '#ffffff'
-  ctx.fillText('kinetic', brandX, 200)
+  ctx.fillText('KineTic', brandX, 200)
   ctx.fillStyle = '#f3263a'
-  ctx.fillText('.', brandX + ctx.measureText('kinetic').width, 200)
+  ctx.fillText('.', brandX + ctx.measureText('KineTic').width, 200)
   ctx.textAlign = 'center'
   ctx.fillStyle = 'rgba(255,255,255,0.7)'
   ctx.font = font(600, 34)
@@ -178,7 +178,7 @@ function drawPB(ctx: CanvasRenderingContext2D, d: Extract<ShareCard, { kind: 'pb
   if (d.gain) {
     ctx.font = font(800, 48)
     const w = ctx.measureText(d.gain).width + 80
-    ctx.fillStyle = '#f3263a'
+    ctx.fillStyle = '#28a9e8'
     roundRect(ctx, W / 2 - w / 2, y, w, 86, 43)
     ctx.fill()
     ctx.fillStyle = '#ffffff'
