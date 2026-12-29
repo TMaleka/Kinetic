@@ -50,6 +50,23 @@ async function verify(req: Request, raw: Uint8Array) {
   return safeEqual(legacy, await hmacHex(secretKey, raw))
 }
 
+const API = () => Deno.env.get('PAYSTACK_API_URL') || 'https://api.paystack.co'
+
+async function paystack(path: string, init: RequestInit = {}) {
+  const res = await fetch(`${API()}${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${Deno.env.get('PAYSTACK_SECRET_KEY')}`, 'Content-Type': 'application/json' },
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok || body.status === false) throw new Error(body.message || `Paystack error ${res.status}`)
+  return body.data
+}
+
+async function disable(code?: string, token?: string | null) {
+  if (!code || !token) return false
+  return paystack('/subscription/disable', { method: 'POST', body: JSON.stringify({ code, token }) }).then(() => true, () => false)
+}
+
 function planFor(code?: string | null) {
   if (!code) return null
   if (code === Deno.env.get('PAYSTACK_PLAN_SOLO')) return 'solo'
@@ -100,13 +117,20 @@ Deno.serve(async (req) => {
     case 'subscription.create': {
       const plan = planFor(data.plan?.plan_code)
       if (!plan) return new Response('ok')
-      // Switching plans: cancel the previous Paystack subscription so the trainer isn't billed twice.
-      if (sub?.paystack_subscription_code && sub.paystack_subscription_code !== subscriptionCode && sub.paystack_email_token) {
-        await fetch(`${Deno.env.get('PAYSTACK_API_URL') || 'https://api.paystack.co'}/subscription/disable`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${Deno.env.get('PAYSTACK_SECRET_KEY')}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: sub.paystack_subscription_code, token: sub.paystack_email_token }),
-        }).catch(() => undefined)
+      // Switching plans: keep the newest subscription and cancel the other, so the trainer isn't billed twice.
+      if (sub?.paystack_subscription_code && sub.paystack_subscription_code !== subscriptionCode) {
+        const stored = await paystack(`/subscription/${encodeURIComponent(sub.paystack_subscription_code)}`).catch(() => null)
+        const storedIsNewer = stored?.createdAt && data.createdAt && new Date(stored.createdAt) > new Date(data.createdAt)
+        if (storedIsNewer) {
+          // A late event for an older subscription: cancel that one and leave billing as it is.
+          if (!(await disable(subscriptionCode, data.email_token))) return new Response('Could not cancel older subscription', { status: 500 })
+          return new Response('ok')
+        }
+        const storedActive = !stored || ['active', 'non-renewing', 'attention'].includes(stored.status)
+        // Paystack retries the event if this fails, so the switch is only saved once the old plan is cancelled.
+        if (storedActive && !(await disable(sub.paystack_subscription_code, sub.paystack_email_token ?? stored?.email_token))) {
+          return new Response('Could not cancel previous subscription', { status: 500 })
+        }
       }
       Object.assign(update, {
         plan,
