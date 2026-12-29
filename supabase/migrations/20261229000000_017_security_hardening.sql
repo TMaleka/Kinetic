@@ -139,6 +139,44 @@ CREATE POLICY "invitations_select_client" ON public.invitations
 -- Accepting goes through accept_invitation(), which also creates the trainer link.
 DROP POLICY IF EXISTS "invitations_accept_client" ON public.invitations;
 
+-- Correct any profile email that was edited away from the account's auth email.
+UPDATE public.profiles p SET email = u.email
+FROM auth.users u
+WHERE u.id = p.id AND p.email IS DISTINCT FROM u.email;
+
+-- Check the invitation against the signed-in account's email, not the profile copy.
+CREATE OR REPLACE FUNCTION public.accept_invitation(p_invitation_id uuid, p_client_id uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_invitation record;
+BEGIN
+  IF p_client_id IS DISTINCT FROM auth.uid() THEN
+    RETURN false;
+  END IF;
+
+  SELECT * INTO v_invitation
+  FROM invitations
+  WHERE id = p_invitation_id AND status = 'pending' AND expires_at > now()
+  FOR UPDATE;
+
+  IF NOT FOUND OR lower(v_invitation.email) IS DISTINCT FROM lower(auth.jwt() ->> 'email') THEN
+    RETURN false;
+  END IF;
+
+  UPDATE invitations
+  SET status = 'accepted', accepted_at = now(), accepted_by = p_client_id
+  WHERE id = p_invitation_id;
+
+  PERFORM set_config('kinetic.linking', 'on', true);
+  INSERT INTO trainer_client_links (trainer_id, client_id, status)
+  VALUES (v_invitation.trainer_id, p_client_id, 'active')
+  ON CONFLICT (trainer_id, client_id) DO UPDATE
+  SET status = 'active', started_at = CURRENT_DATE;
+  PERFORM set_config('kinetic.linking', 'off', true);
+
+  RETURN true;
+END $$;
+
 REVOKE ALL ON FUNCTION public.accept_invitation(uuid, uuid) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.accept_invitation(uuid, uuid) TO authenticated;
 
