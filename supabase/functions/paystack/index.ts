@@ -91,9 +91,14 @@ Deno.serve(async (req) => {
       const plan = (Object.keys(PLANS) as PaidPlan[]).find((p) => PLANS[p].code() === (tx.plan_object?.plan_code ?? tx.plan))
       if (tx.metadata?.trainer_id !== user.id || !plan) return json({ status: 'not_found' })
       if (tx.status !== 'success') return json({ status: tx.status })
-      // A newer payment or webhook already updated billing; an old reference must not restore a replaced plan.
-      if (sub?.updated_at && new Date(sub.updated_at) > new Date(tx.paid_at || 0)) {
-        return json(sub.plan === plan ? { status: 'success', plan } : { status: 'superseded' })
+      // An old reference must not restore a plan the trainer has since replaced with a newer subscription.
+      if (sub && sub.plan !== plan && ['solo', 'pro'].includes(sub.plan)) {
+        const paidAt = new Date(tx.paid_at || 0)
+        const current = sub.paystack_subscription_code
+          ? await paystack(`/subscription/${encodeURIComponent(sub.paystack_subscription_code)}`).catch(() => null)
+          : null
+        const replacedAt = current?.createdAt ? new Date(current.createdAt) : sub.paystack_subscription_code ? null : new Date(sub.updated_at)
+        if (replacedAt && replacedAt > paidAt) return json({ status: 'superseded' })
       }
       const periodEnd = new Date(new Date(tx.paid_at || Date.now()).getTime() + 31 * 86400000).toISOString()
       await admin.from('trainer_subscriptions').upsert({
