@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CircleHelp, ClipboardCheck, Dumbbell, Home, Lightbulb, LogOut, Menu, MessageSquarePlus, Target, TrendingUp, UserRound, Users, X } from 'lucide-react'
+import { CircleHelp, ClipboardCheck, Download, Dumbbell, Home, Lightbulb, LogOut, Menu, MessageSquarePlus, Target, TrendingUp, UserRound, Users, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { getInitials } from '../lib/queries'
 import { NotificationBell } from './NotificationBell'
 import { FeedbackModal } from './FeedbackButton'
 import { HELP } from '../lib/help'
 import { Modal } from './ui'
+import { InstallAppModal } from './InstallApp'
+import { isInstalled } from '../lib/pwa'
 
 type Role = 'trainer' | 'client'
 
@@ -42,6 +44,7 @@ export function AppHeader({ role }: { role: Role }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [showFeedback, setShowFeedback] = useState(false)
+  const [showInstall, setShowInstall] = useState(false)
 
   useEffect(() => setMenuOpen(false), [pathname])
 
@@ -150,6 +153,11 @@ export function AppHeader({ role }: { role: Role }) {
               <button onClick={() => { setMenuOpen(false); setShowFeedback(true) }} className={`${itemClass} text-[#475569] hover:bg-[#eef7fc]`}>
                 <MessageSquarePlus className="size-5" />Send feedback
               </button>
+              {!isInstalled() && (
+                <button onClick={() => { setMenuOpen(false); setShowInstall(true) }} className={`${itemClass} text-[#475569] hover:bg-[#eef7fc]`}>
+                  <Download className="size-5" />Install app
+                </button>
+              )}
             </div>
             <div className="border-t border-[#e3eff6] p-3">
               <button onClick={handleSignOut} className={`${itemClass} text-[#f3263a] hover:bg-[#fde3e6]`}>
@@ -174,6 +182,7 @@ export function AppHeader({ role }: { role: Role }) {
         </div>
       </Modal>
       <FeedbackModal open={showFeedback} onClose={() => setShowFeedback(false)} />
+      <InstallAppModal open={showInstall} onClose={() => setShowInstall(false)} />
         </>,
         document.body,
       )}

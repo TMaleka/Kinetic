@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/ui'
 import { ConsentCheckbox } from '../../components/ConsentGate'
 import { consentMetadata } from '../../lib/privacy'
+import { InstallAppLink } from '../../components/InstallApp'
 import { useAuth } from '../../context/AuthContext'
 
 export function AuthPage() {
@@ -267,6 +268,7 @@ export function AuthPage() {
         )}
         <p className="mt-3 text-center text-xs text-[#94a3b8]">
           <Link to="/privacy" className="hover:underline">Privacy notice</Link>
+          <InstallAppLink className="ml-3 hover:underline" />
         </p>
       </div>
     </div>
