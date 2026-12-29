@@ -295,19 +295,7 @@ export async function scheduleSessionsFromPlan(
       }
     }
 
-    // After a programme is edited, drop future untouched sessions that no longer fit its schedule
-    if (weeks && opts.prune) {
-      const wanted = new Set(slots.map(({ day, offset }) => `${day.id}:${toLocalISO(addDays(start, offset))}`))
-      const stale = (existing || [])
-        .filter((s) => s.status === 'scheduled' && s.scheduled_date >= todayISO() && !wanted.has(`${s.plan_day_id}:${s.scheduled_date}`))
-        .map((s) => s.id)
-      if (stale.length) {
-        const { error: pruneError } = await supabase.from('workout_sessions').delete().in('id', stale).eq('status', 'scheduled')
-        if (pruneError) throw pruneError
-      }
-    }
-
-    // Insert all sessions
+    // Insert before pruning, so a rejected insert never leaves the client with neither schedule
     if (sessionsToCreate.length > 0) {
       const { error: insertError } = await supabase
         .from('workout_sessions')
@@ -323,10 +311,21 @@ export async function scheduleSessionsFromPlan(
         `Workout plan scheduled`,
         `${sessionsToCreate.length} sessions scheduled from plan`,
       )
-
-      return { success: true, count: sessionsToCreate.length }
     }
 
+    // After a programme is edited, drop future untouched sessions that no longer fit its schedule
+    if (weeks && opts.prune) {
+      const wanted = new Set(slots.map(({ day, offset }) => `${day.id}:${toLocalISO(addDays(start, offset))}`))
+      const stale = (existing || [])
+        .filter((s) => s.status === 'scheduled' && s.scheduled_date >= todayISO() && !wanted.has(`${s.plan_day_id}:${s.scheduled_date}`))
+        .map((s) => s.id)
+      if (stale.length) {
+        const { error: pruneError } = await supabase.from('workout_sessions').delete().in('id', stale).eq('status', 'scheduled')
+        if (pruneError) throw pruneError
+      }
+    }
+
+    if (sessionsToCreate.length > 0) return { success: true, count: sessionsToCreate.length }
     return { success: true, count: 0, message: 'All sessions already scheduled' }
   } catch (error) {
     console.error('Error scheduling sessions:', error)

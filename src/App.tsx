@@ -16,6 +16,7 @@ import { ClientDetail } from './pages/trainer/ClientDetail'
 import { WorkoutPlans } from './pages/trainer/WorkoutPlans'
 import { PlanBuilder } from './pages/trainer/PlanBuilder'
 import { TrainerInsights } from './pages/trainer/TrainerInsights'
+import { Billing } from './pages/trainer/Billing'
 import { ClientDashboard } from './pages/client/ClientDashboard'
 import { ClientWorkouts } from './pages/client/ClientWorkouts'
 import { WorkoutSession } from './pages/client/WorkoutSession'
@@ -49,6 +50,7 @@ function ProtectedRoutes() {
           <Route path="/trainer/plans/:planId/edit" element={<FreshPlanBuilder />} />
           <Route path="/trainer/plans/new" element={<FreshPlanBuilder />} />
           <Route path="/trainer/insights" element={<TrainerInsights />} />
+          <Route path="/trainer/billing" element={<Billing />} />
           <Route path="/trainer/profile" element={<TrainerProfile />} />
           <Route path="*" element={<Navigate to="/trainer" replace />} />
         </Routes>
