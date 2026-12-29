@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Download, MoreVertical, Share, SquarePlus } from 'lucide-react'
 import { Modal } from './ui'
 import { isInstalled, isIos, useInstallPrompt } from '../lib/pwa'
@@ -46,7 +47,7 @@ export function InstallAppLink({ className = '' }: { className?: string }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={className}>Install the app</button>
-      <InstallAppModal open={open} onClose={() => setOpen(false)} />
+      {createPortal(<InstallAppModal open={open} onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }
