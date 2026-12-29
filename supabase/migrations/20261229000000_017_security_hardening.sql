@@ -15,6 +15,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
       SELECT 1 FROM invitations i
       WHERE i.trainer_id = p_id
         AND i.status = 'pending'
+        AND i.expires_at > now()
         AND lower(i.email) = lower(auth.jwt() ->> 'email')
     );
 $$;
