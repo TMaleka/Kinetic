@@ -42,8 +42,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
     FROM trainer_subscriptions s WHERE s.trainer_id = p_trainer_id
   ), true);
 $$;
-REVOKE ALL ON FUNCTION public.trainer_has_access(uuid) FROM public, anon;
-GRANT EXECUTE ON FUNCTION public.trainer_has_access(uuid) TO authenticated;
+-- Internal only (used by the SECURITY DEFINER functions below); trainers read their own status via get_billing_status().
+REVOKE ALL ON FUNCTION public.trainer_has_access(uuid) FROM public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.get_billing_status()
 RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
