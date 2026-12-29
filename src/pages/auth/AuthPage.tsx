@@ -55,13 +55,10 @@ export function AuthPage() {
           return
         }
 
-        // Update profile with role and name
+        // The signup trigger stores the role and name. Older databases set the role here;
+        // where the migration is applied this is a no-op.
         if (data.user) {
-          await supabase
-            .from('profiles')
-            .update({ role, full_name: fullName })
-            .eq('id', data.user.id)
-          // The auth listener may have loaded the profile before the role update landed.
+          await supabase.from('profiles').update({ role, full_name: fullName }).eq('id', data.user.id)
           await refreshProfile()
         }
         // Navigate to appropriate dashboard based on role
