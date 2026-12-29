@@ -3,6 +3,14 @@
 -- 1. Profiles are visible only to yourself, your linked trainer/clients, and the trainer
 --    who has a pending invitation for your email. Previously every signed-in user could
 --    read every profile (names, emails, phone numbers).
+-- The signed-in account's current email. The JWT copy can lag an email change by up to an hour.
+CREATE OR REPLACE FUNCTION public.current_auth_email()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT lower(email) FROM auth.users WHERE id = auth.uid();
+$$;
+REVOKE ALL ON FUNCTION public.current_auth_email() FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.current_auth_email() TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.can_view_profile(p_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT p_id = auth.uid()
@@ -16,7 +24,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
       WHERE i.trainer_id = p_id
         AND i.status = 'pending'
         AND i.expires_at > now()
-        AND lower(i.email) = lower(auth.jwt() ->> 'email')
+        AND lower(i.email) = public.current_auth_email()
     );
 $$;
 REVOKE ALL ON FUNCTION public.can_view_profile(uuid) FROM public, anon;
@@ -142,7 +150,7 @@ CREATE POLICY "invitations_insert_trainer" ON public.invitations
 DROP POLICY IF EXISTS "invitations_select_client" ON public.invitations;
 CREATE POLICY "invitations_select_client" ON public.invitations
   FOR SELECT TO authenticated
-  USING (lower(email) = lower(auth.jwt() ->> 'email'));
+  USING (lower(email) = public.current_auth_email());
 
 -- Accepting goes through accept_invitation(), which also creates the trainer link.
 DROP POLICY IF EXISTS "invitations_accept_client" ON public.invitations;
@@ -167,7 +175,7 @@ BEGIN
   WHERE id = p_invitation_id AND status = 'pending' AND expires_at > now()
   FOR UPDATE;
 
-  IF NOT FOUND OR lower(v_invitation.email) IS DISTINCT FROM lower(auth.jwt() ->> 'email') THEN
+  IF NOT FOUND OR lower(v_invitation.email) IS DISTINCT FROM public.current_auth_email() THEN
     RETURN false;
   END IF;
 
