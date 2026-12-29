@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CircleHelp, ClipboardCheck, Download, Dumbbell, Home, Lightbulb, LogOut, Menu, MessageSquarePlus, Target, TrendingUp, UserRound, Users, X } from 'lucide-react'
+import { CircleHelp, ClipboardCheck, CreditCard, Download, Dumbbell, Home, Lightbulb, LogOut, Menu, MessageSquarePlus, Target, TrendingUp, UserRound, Users, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { getInitials } from '../lib/queries'
 import { NotificationBell } from './NotificationBell'
@@ -27,6 +27,7 @@ const NAV: Record<Role, { to: string; label: string; icon: typeof Home }[]> = {
     { to: '/trainer/clients', label: 'Clients', icon: Users },
     { to: '/trainer/plans', label: 'Workout plans', icon: Dumbbell },
     { to: '/trainer/insights', label: 'Insights', icon: Lightbulb },
+    { to: '/trainer/billing', label: 'Billing', icon: CreditCard },
     { to: '/trainer/profile', label: 'Profile', icon: UserRound },
   ],
 }

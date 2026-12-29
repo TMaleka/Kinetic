@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { BillingNotice } from '../../components/BillingNotice'
 import { ChevronRight, Plus, UserPlus } from 'lucide-react'
 import { Spinner } from '../../components/ui'
 import { AttentionRow, FeedRow, SectionCard } from '../../components/TrainerUI'
@@ -49,6 +50,7 @@ export function TrainerDashboard() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+      <BillingNotice />
       <div>
         <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#1787c4]">{dateLabel}</p>
         <p className="mt-1 text-sm text-[#475569]">{summary}</p>
