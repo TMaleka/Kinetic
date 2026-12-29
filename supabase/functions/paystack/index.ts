@@ -97,7 +97,9 @@ Deno.serve(async (req) => {
         const current = sub.paystack_subscription_code
           ? await paystack(`/subscription/${encodeURIComponent(sub.paystack_subscription_code)}`).catch(() => null)
           : null
-        const replacedAt = current?.createdAt ? new Date(current.createdAt) : sub.paystack_subscription_code ? null : new Date(sub.updated_at)
+        // If Paystack can't confirm the current subscription, leave the plan for the webhook to settle.
+        if (sub.paystack_subscription_code && !current?.createdAt) return json({ status: 'pending' })
+        const replacedAt = current?.createdAt ? new Date(current.createdAt) : new Date(sub.updated_at)
         if (replacedAt && replacedAt > paidAt) return json({ status: 'superseded' })
       }
       const periodEnd = new Date(new Date(tx.paid_at || Date.now()).getTime() + 31 * 86400000).toISOString()
