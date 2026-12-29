@@ -55,8 +55,12 @@ export function AuthPage() {
           return
         }
 
-        // The signup trigger stores the role and name; reload in case the listener ran first.
-        if (data.user) await refreshProfile()
+        // The signup trigger stores the role and name. Older databases set the role here;
+        // where the migration is applied this is a no-op.
+        if (data.user) {
+          await supabase.from('profiles').update({ role, full_name: fullName }).eq('id', data.user.id)
+          await refreshProfile()
+        }
         // Navigate to appropriate dashboard based on role
         navigate(role === 'trainer' ? '/trainer' : '/onboarding')
       } else {

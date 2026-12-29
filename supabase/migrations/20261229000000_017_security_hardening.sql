@@ -71,6 +71,14 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM public, anon, authenticated;
 
+-- Trainers who signed up while the role was set client-side but whose update didn't land.
+UPDATE public.profiles p SET role = 'trainer'
+FROM auth.users u
+WHERE u.id = p.id
+  AND p.role = 'client'
+  AND u.raw_user_meta_data ->> 'role' = 'trainer'
+  AND NOT EXISTS (SELECT 1 FROM public.trainer_client_links l WHERE l.client_id = p.id);
+
 CREATE OR REPLACE FUNCTION public.sync_profile_email()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
