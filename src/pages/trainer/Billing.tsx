@@ -59,7 +59,9 @@ export function Billing() {
 
   if (billing === undefined) return <div className="flex justify-center py-24"><Spinner size={40} /></div>
 
-  const paidActive = billing && billing.has_subscription && ['active', 'non_renewing', 'past_due'].includes(billing.status)
+  const paidStatus = !!billing && billing.has_subscription && ['active', 'non_renewing', 'past_due'].includes(billing.status)
+  // Once access has ended (e.g. a failed renewal past its grace period) the trainer can subscribe again on any plan.
+  const paidActive = paidStatus && !!billing?.has_access
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
@@ -89,7 +91,7 @@ export function Billing() {
                 </p>
                 <p className="mt-0.5 text-[11px] leading-tight text-white/75">active clients</p>
               </div>
-              {paidActive && (
+              {paidStatus && (
                 <button
                   onClick={() => run('manage', openManageSubscription)}
                   disabled={!!busy}

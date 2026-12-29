@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
       const plan = body.plan as PaidPlan
       const planCode = PLANS[plan]?.code()
       if (!planCode) return json({ error: 'Unknown plan' }, 400)
-      if (sub?.plan === plan && sub.paystack_subscription_code && ['active', 'non_renewing', 'past_due'].includes(sub.status)) {
+      if (sub?.plan === plan && sub.paystack_subscription_code && ['active', 'non_renewing'].includes(sub.status)) {
         return json({ error: `You're already on ${plan === 'solo' ? 'Solo' : 'Pro'}` }, 400)
       }
       const appUrl = (Deno.env.get('APP_URL') || req.headers.get('origin') || '').replace(/\/$/, '')
@@ -91,6 +91,10 @@ Deno.serve(async (req) => {
       const plan = (Object.keys(PLANS) as PaidPlan[]).find((p) => PLANS[p].code() === (tx.plan_object?.plan_code ?? tx.plan))
       if (tx.metadata?.trainer_id !== user.id || !plan) return json({ status: 'not_found' })
       if (tx.status !== 'success') return json({ status: tx.status })
+      // A newer payment or webhook already updated billing; an old reference must not restore a replaced plan.
+      if (sub?.updated_at && new Date(sub.updated_at) > new Date(tx.paid_at || 0)) {
+        return json(sub.plan === plan ? { status: 'success', plan } : { status: 'superseded' })
+      }
       const periodEnd = new Date(new Date(tx.paid_at || Date.now()).getTime() + 31 * 86400000).toISOString()
       await admin.from('trainer_subscriptions').upsert({
         trainer_id: user.id,
