@@ -16,6 +16,12 @@ export function InstallAppModal({ open, onClose }: { open: boolean; onClose: () 
       </p>
       {isInstalled() ? (
         <p className={step}>KineTic is already installed on this device.</p>
+      ) : ios ? (
+        <div className="space-y-2">
+          <p className={step}><span className={num}>1</span><span>Open this page in <b>Safari</b>.</span></p>
+          <p className={step}><span className={num}>2</span><span>Tap <b>Share</b> <Share className="inline size-4 align-text-bottom text-[#1787c4]" /> at the bottom of the screen.</span></p>
+          <p className={step}><span className={num}>3</span><span>Tap <b>Add to Home Screen</b> <SquarePlus className="inline size-4 align-text-bottom text-[#1787c4]" />, then <b>Add</b>.</span></p>
+        </div>
       ) : canPrompt ? (
         <button
           onClick={async () => { if (await install()) onClose() }}
@@ -23,12 +29,6 @@ export function InstallAppModal({ open, onClose }: { open: boolean; onClose: () 
         >
           <Download className="size-4" />Install app
         </button>
-      ) : ios ? (
-        <div className="space-y-2">
-          <p className={step}><span className={num}>1</span><span>Open this page in <b>Safari</b>.</span></p>
-          <p className={step}><span className={num}>2</span><span>Tap <b>Share</b> <Share className="inline size-4 align-text-bottom text-[#1787c4]" /> at the bottom of the screen.</span></p>
-          <p className={step}><span className={num}>3</span><span>Tap <b>Add to Home Screen</b> <SquarePlus className="inline size-4 align-text-bottom text-[#1787c4]" />, then <b>Add</b>.</span></p>
-        </div>
       ) : (
         <div className="space-y-2">
           <p className={step}><span className={num}>1</span><span>Open this page in <b>Chrome</b>.</span></p>
