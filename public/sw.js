@@ -4,7 +4,17 @@ const CACHE = 'kinetic-shell-v1'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png']
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(async (c) => {
+        await c.addAll(SHELL)
+        // Cache the built JS/CSS referenced by the shell so the first offline launch isn't blank.
+        const html = await (await c.match('/index.html')).text()
+        const assets = [...new Set(html.match(/\/assets\/[^"'\s)]+/g) || [])]
+        await c.addAll(assets)
+      })
+      .then(() => self.skipWaiting()),
+  )
 })
 
 self.addEventListener('activate', (event) => {
