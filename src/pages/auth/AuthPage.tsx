@@ -55,15 +55,8 @@ export function AuthPage() {
           return
         }
 
-        // Update profile with role and name
-        if (data.user) {
-          await supabase
-            .from('profiles')
-            .update({ role, full_name: fullName })
-            .eq('id', data.user.id)
-          // The auth listener may have loaded the profile before the role update landed.
-          await refreshProfile()
-        }
+        // The signup trigger stores the role and name; reload in case the listener ran first.
+        if (data.user) await refreshProfile()
         // Navigate to appropriate dashboard based on role
         navigate(role === 'trainer' ? '/trainer' : '/onboarding')
       } else {
